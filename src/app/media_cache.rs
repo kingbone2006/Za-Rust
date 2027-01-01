@@ -2174,6 +2174,11 @@ pub fn get_cached_sticker_frames(sticker_id: i64, size: u32) -> Option<Arc<Stick
     None
 }
 
+pub(crate) fn sticker_is_loading(sticker_id: i64, size: u32) -> bool {
+    let key = format!("sticker-frames:{sticker_id}:{size}");
+    cache().lock().is_ok_and(|state| state.inflight.contains_key(&key))
+}
+
 /// Yêu cầu tải sticker dạng từng khung hình (`StickerFrames`) bất đồng bộ:
 /// - Ưu tiên sprite sheet động trực tiếp (`api::sticker_sprite_raw_bytes`, không qua base64)
 /// - Fallback sticker WebP/PNG/GIF cỡ chuẩn `130`
@@ -2195,7 +2200,7 @@ pub fn request_sticker_frames(
             return Some(hit.clone());
         }
         if let Some((ts, retries)) = g.failed.get(&key) {
-            let wait_secs = if *retries >= 2 { FAIL_BACKOFF_SECS } else { 2 };
+            let wait_secs = if *retries > 2 { FAIL_BACKOFF_SECS } else { 2 };
             if ts.elapsed().as_secs() < wait_secs {
                 return None;
             }

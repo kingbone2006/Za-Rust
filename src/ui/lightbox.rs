@@ -47,7 +47,7 @@ use crate::app::video_player::{VideoPlayer, VideoTickState, fmt_video_time, prob
 use crate::i18n::t;
 use crate::ui::icons::{IconKind, icon};
 use crate::ui::media as m;
-use crate::ui::media_frame::{image_frame, Placeholder, Spinner};
+use crate::ui::media_frame::{self, image_frame, Placeholder, Spinner};
 use crate::ui::reaction as rx_ui;
 use crate::ui::theme::{hex, hexa, palette};
 
@@ -3923,7 +3923,7 @@ impl Render for LightboxView {
                 );
             }
 
-            let filmstrip_entries: Vec<(usize, bool, String, String, u32)> = {
+            let filmstrip_entries: Vec<(usize, crate::app::LightboxItem, u32)> = {
                 let s = self.store.read(cx);
                 if let Some(lb) = s.lightbox.as_ref() {
                     let end = win_end.min(lb.items.len());
@@ -3936,14 +3936,7 @@ impl Render for LightboxView {
                             } else {
                                 m::rot_get(&s.media_rot, &it.url)
                             };
-                            let thumb_src = if !it.thumb.is_empty() {
-                                it.thumb.clone()
-                            } else if !it.video {
-                                it.url.clone()
-                            } else {
-                                String::new()
-                            };
-                            (i, it.video, thumb_src, it.url.clone(), thumb_rot)
+                            (i, it.clone(), thumb_rot)
                         })
                         .collect()
                 } else {
@@ -3951,13 +3944,17 @@ impl Render for LightboxView {
                 }
             };
 
-            for (i, is_vid_item, thumb_src, full_url, thumb_rot) in filmstrip_entries {
+            let thumb_size = media_cache::AlbumThumbSize::for_tile(160.0, 160.0, FILMSTRIP_WINDOW);
+            for (i, entry, thumb_rot) in filmstrip_entries {
                 let active = i == index;
-                let thumb_img = if !thumb_src.is_empty() {
-                    request_lb_image(&self.store, &thumb_src, 160, thumb_rot, cx)
-                } else {
-                    None
-                };
+                let frame = media_frame::request(
+                    &self.store,
+                    &entry,
+                    media_frame::Size::Album(thumb_size),
+                    thumb_rot,
+                    cx,
+                );
+                let playable = entry.video && matches!(&frame, Ok(_) | Err(Placeholder::NoPoster));
                 let view_t = cx.entity().clone();
                 let mut cell = div()
                     .id(SharedString::from(format!("lb-thumb-{i}")))
@@ -3985,30 +3982,8 @@ impl Render for LightboxView {
                     .items_center()
                     .justify_center();
 
-                if let Some(arc_t) = thumb_img {
-                    cell = cell.child(
-                        img(ImageSource::Render(arc_t))
-                            .size(px(56.0))
-                            .object_fit(ObjectFit::Cover),
-                    );
-                } else if !is_vid_item
-                    && ((!thumb_src.is_empty() && media_cache::is_expired(&thumb_src))
-                        || (!full_url.is_empty() && media_cache::is_expired(&full_url)))
-                {
-                    cell = cell.child(icon(IconKind::Clock, 16.0, hex(0x94a3b8)));
-                } else {
-                    cell = cell.child(icon(
-                        if is_vid_item {
-                            IconKind::Play
-                        } else {
-                            IconKind::Image
-                        },
-                        18.0,
-                        hex(0x94a3b8),
-                    ));
-                }
-
-                if is_vid_item {
+                cell = cell.child(media_frame::tile(frame, entry.video, 56.0, 56.0, 6.0, pal, lang));
+                if playable {
                     cell = cell.child(
                         div()
                             .absolute()

@@ -1414,13 +1414,19 @@ pub fn render_sticker_img_interactive(
             .into_any_element()
     } else {
         let ico_sz = (size_px * 0.28).clamp(18.0, 28.0);
+        let indicator = if media_cache::sticker_is_loading(sticker_id, STICKER_CDN_SIZE) {
+            crate::ui::media_frame::Spinner { size: ico_sz, color: pal.accent_fg }.into_any_element()
+        } else {
+            icon(IconKind::Sticker, ico_sz, pal.faint)
+        };
         div()
+            .id(SharedString::from(format!("sticker-loading-{instance_key}")))
             .size(px(size_px))
             .flex()
             .items_center()
             .justify_center()
             .flex_shrink_0()
-            .child(icon(IconKind::Sticker, ico_sz, pal.faint))
+            .child(indicator)
             .into_any_element()
     }
 }

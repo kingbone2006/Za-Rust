@@ -325,6 +325,70 @@ fn is_video_media(kind: &str, url: &str, href: &str, ms_video: bool) -> bool {
     check(url) || check(href)
 }
 
+fn shared_media_tile(
+    store: &Entity<AppStore>,
+    photo: &api::MediaPhoto,
+    size: f32,
+    pal: Palette,
+    cx: &mut App,
+) -> (LightboxItem, bool, AnyElement) {
+    let hint = photo_hint(&photo.kind);
+    let media = m::media_src(hint, &photo.thumb, &photo.url, &photo.href);
+    let is_vid = is_video_media(&photo.kind, &photo.url, &photo.href, media.video);
+    let preview = if is_vid { media.poster } else { media.preview };
+    let mut item = LightboxItem::media(media.full, preview, is_vid);
+    item.msg_id = photo.msg_id.clone();
+    item.cli_id = photo.cli_id.clone();
+    item.ts = photo.ts;
+    let thumbnail = crate::app::media_cache::AlbumThumbSize::for_tile(160.0, 160.0, 1);
+    let frame = media_frame::request(store, &item, media_frame::Size::Album(thumbnail), 0, cx);
+    let state = frame.as_ref().err().copied();
+    let mut cell = div()
+        .relative()
+        .size(px(size))
+        .child(media_frame::tile(frame, is_vid, size, size, 8.0, pal, store.read(cx).lang()));
+    if is_vid && matches!(state, None | Some(Placeholder::NoPoster)) {
+        cell = cell.child(
+            div()
+                .absolute()
+                .inset_0()
+                .bg(hexa(0x000000, 0.16))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .size(px(32.0))
+                        .rounded_full()
+                        .bg(hexa(0x000000, 0.62))
+                        .border_1()
+                        .border_color(hexa(0xffffff, 0.85))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .pl(px(2.0))
+                        .child(icon(IconKind::Play, 14.0, hex(0xffffff))),
+                ),
+        );
+    } else if hint == "gif" && state.is_none() {
+        cell = cell.child(
+            div()
+                .absolute()
+                .bottom(px(4.0))
+                .right(px(4.0))
+                .px(px(5.0))
+                .py(px(1.0))
+                .rounded(px(4.0))
+                .bg(hexa(0x000000, 0.70))
+                .text_size(px(9.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(hex(0xffffff))
+                .child("GIF"),
+        );
+    }
+    (item, state == Some(Placeholder::Failed), cell.into_any_element())
+}
+
 fn collect_all_links(media: &api::Media, messages: &[api::Message]) -> Vec<api::MediaLink> {
     let mut seen: HashSet<String> = HashSet::with_capacity(media.links.len() + 16);
     let mut out: Vec<api::MediaLink> = Vec::with_capacity(media.links.len() + 16);
@@ -817,31 +881,16 @@ impl InfoPanelView {
             let mut row = div().w_full().flex().items_center().gap(px(gap_px));
             for (ci, p) in chunk.iter().enumerate() {
                 let idx = row_i * cols + ci;
-                let hint = photo_hint(&p.kind);
-                let ms = m::media_src(hint, &p.thumb, &p.url, &p.href);
-                let is_vid = is_video_media(&p.kind, &p.url, &p.href, ms.video);
-                let preview = if is_vid { ms.poster } else { ms.preview };
-                let mut clicked = LightboxItem::media(ms.full.clone(), preview.clone(), is_vid);
-                clicked.msg_id = p.msg_id.clone();
-                clicked.cli_id = p.cli_id.clone();
-                clicked.ts = p.ts;
+                let (clicked, retry, content) = shared_media_tile(&self.store, p, tile_px, pal, cx);
                 let st_lb = self.store.clone();
                 let st_rctx = self.store.clone();
-                let ctx_url = ms.full;
-                let ctx_thumb = preview.clone();
+                let is_vid = clicked.video;
+                let ctx_url = clicked.url.clone();
+                let ctx_thumb = clicked.thumb.clone();
                 let ctx_mid = p.msg_id.clone();
                 let ctx_cid = p.cli_id.clone();
                 let ctx_ts = p.ts;
-                let frame = media_frame::request(
-                    &self.store,
-                    &clicked,
-                    media_frame::Size::Width(256),
-                    0,
-                    cx,
-                );
-                let state = frame.as_ref().err().copied();
-
-                let mut cell = div()
+                let cell = div()
                     .id(SharedString::from(format!("info-ph-{idx}")))
                     .relative()
                     .w(px(tile_px))
@@ -887,62 +936,9 @@ impl InfoPanelView {
                     })
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
-                        media_frame::open_or_retry(
-                            &st_lb,
-                            &clicked,
-                            state == Some(Placeholder::Failed),
-                            cx,
-                        );
+                        media_frame::open_or_retry(&st_lb, &clicked, retry, cx);
                     })
-                    .child(media_frame::tile(
-                        frame,
-                        is_vid,
-                        tile_px,
-                        tile_px,
-                        8.0,
-                        pal,
-                        self.store.read(cx).lang(),
-                    ));
-
-                if is_vid && matches!(state, None | Some(Placeholder::NoPoster)) {
-                    cell = cell.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .bg(hexa(0x000000, 0.16))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .size(px(32.0))
-                                    .rounded_full()
-                                    .bg(hexa(0x000000, 0.62))
-                                    .border_1()
-                                    .border_color(hexa(0xffffff, 0.85))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .pl(px(2.0))
-                                    .child(icon(IconKind::Play, 14.0, hex(0xffffff))),
-                            ),
-                    );
-                } else if hint == "gif" {
-                    cell = cell.child(
-                        div()
-                            .absolute()
-                            .bottom(px(4.0))
-                            .right(px(4.0))
-                            .px(px(5.0))
-                            .py(px(1.0))
-                            .rounded(px(4.0))
-                            .bg(hexa(0x000000, 0.70))
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(hex(0xffffff))
-                            .child("GIF"),
-                    );
-                }
+                    .child(content);
                 row = row.child(cell);
             }
             col = col.child(row);
@@ -5228,17 +5224,9 @@ pub fn render_person_card(
     if !is_self && !extra.shared_photos.is_empty() {
         let mut ph_row = div().flex().items_center().gap(px(6.0));
         for (idx_p, item) in extra.shared_photos.iter().take(4).enumerate() {
-            let hint = photo_hint(&item.kind);
-            let ms = m::media_src(hint, &item.thumb, &item.url, &item.href);
-            let preview = if ms.preview.is_empty() {
-                ms.full.clone()
-            } else {
-                ms.preview.clone()
-            };
-            let is_vid = is_video_media(&item.kind, &item.url, &item.href, ms.video);
-            let clicked = LightboxItem::media(ms.full, preview.clone(), is_vid);
+            let (clicked, retry, content) = shared_media_tile(store, item, 88.0, pal, cx);
             let st_lb = store.clone();
-            let mut thumb_cell = div()
+            let thumb_cell = div()
                 .id(SharedString::from(format!("pc-shph-{idx_p}")))
                 .relative()
                 .size(px(88.0))
@@ -5247,35 +5235,9 @@ pub fn render_person_card(
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
                     cx.stop_propagation();
-                    chat_actions::open_media_lightbox(st_lb.clone(), clicked.clone(), cx);
+                    media_frame::open_or_retry(&st_lb, &clicked, retry, cx);
                 })
-                .child(render_async_img(
-                    store, &preview, 180, 0, 88.0, 88.0, 8.0, pal, cx,
-                ));
-            if is_vid {
-                thumb_cell = thumb_cell.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .bg(hexa(0x000000, 0.16))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            div()
-                                .size(px(32.0))
-                                .rounded_full()
-                                .bg(hexa(0x000000, 0.62))
-                                .border_1()
-                                .border_color(hexa(0xffffff, 0.85))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .pl(px(2.0))
-                                .child(icon(IconKind::Play, 14.0, hex(0xffffff))),
-                        ),
-                );
-            }
+                .child(content);
             ph_row = ph_row.child(thumb_cell);
         }
         scroll = scroll.child(
@@ -7006,14 +6968,7 @@ pub fn render_group_card(
         if !media.photos.is_empty() {
             let mut ph_row = div().flex().items_center().gap(px(6.0));
             for (i, p) in media.photos.iter().take(4).enumerate() {
-                let hint = photo_hint(&p.kind);
-                let ms = m::media_src(hint, &p.thumb, &p.url, &p.href);
-                let preview = if ms.preview.is_empty() {
-                    ms.full.clone()
-                } else {
-                    ms.preview.clone()
-                };
-                let clicked = LightboxItem::media(ms.full, preview.clone(), ms.video);
+                let (clicked, retry, content) = shared_media_tile(store, p, 86.0, pal, cx);
                 let st_lb = store.clone();
                 ph_row = ph_row.child(
                     div()
@@ -7023,12 +6978,13 @@ pub fn render_group_card(
                         .overflow_hidden()
                         .cursor_pointer()
                         .on_click(move |_, _, cx| {
-                            close_popup(&st_lb, cx);
-                            chat_actions::open_media_lightbox(st_lb.clone(), clicked.clone(), cx);
+                            cx.stop_propagation();
+                            if !retry {
+                                close_popup(&st_lb, cx);
+                            }
+                            media_frame::open_or_retry(&st_lb, &clicked, retry, cx);
                         })
-                        .child(render_async_img(
-                            store, &preview, 160, 0, 86.0, 86.0, 8.0, pal, cx,
-                        )),
+                        .child(content),
                 );
             }
             body = body.child(
