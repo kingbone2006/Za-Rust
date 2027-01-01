@@ -31,8 +31,9 @@ hyper-util = { version = "0.1", default-features = false, features = ["client-pr
 http = "1"
 tokio-socks = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
-tungstenite = "0.21"
-tokio-tungstenite = { version = "0.21", features = ["rustls-tls-native-roots"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
+# tokio-tungstenite disables the default rustls provider. Enable one explicitly for WSS.
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 futures-util = "0.3"
 uuid = { version = "1", features = ["v4"] }
 getrandom = "0.3"

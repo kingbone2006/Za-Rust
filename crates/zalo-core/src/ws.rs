@@ -327,6 +327,13 @@ mod tests {
     use aes_gcm::KeyInit;
 
     #[test]
+    fn secure_websocket_has_a_default_tls_provider() {
+        // The WSS connector uses this builder on its first connection.
+        // With no provider (or ambiguous features) it panics at runtime.
+        let _builder = rustls::ClientConfig::builder();
+    }
+
+    #[test]
     fn decode_plain_frame_with_prefix() {
         let body = br#"{"encrypt":0,"data":"{\"a\":1}"}"#;
         let mut raw = vec![1, 2, 0, 1];
