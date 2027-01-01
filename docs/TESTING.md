@@ -6,7 +6,9 @@ Dùng tài khoản và nội dung thử nghiệm của bạn. Chỉ chụp ảnh
 | --- | --- |
 | Chạy từ thư mục giải nén mới, đường dẫn có dấu và khoảng trắng | Mở đúng Za-Rust. Có thể đăng nhập mới, không cần di chuyển phiên cũ. |
 | Thanh tiêu đề, Alt+Tab, thanh tác vụ, khay, thông báo, Thiết lập → Hệ thống | Hiện tên Za-Rust và biểu tượng ZR tại những vị trí Windows cho phép. Kiểm tra tỷ lệ hiển thị 100%, 125% và 150%. |
-| Tài khoản có 0, 1, 10 và 100 tin chưa đọc | Không có huy hiệu khi số đếm về 0. Hiển thị lần lượt 1, 10 và 99+ trên khay và lớp phủ thanh tác vụ khi Windows bật huy hiệu. |
+| Tài khoản có 0, 1, 10 và 100 tin chưa đọc | [Đối chiếu hình minh hoạ](windows-badges.png). Khi Windows bật huy hiệu, số hiện lần lượt là 1, 10 và 99+. Di chuột lên khay thấy đủ 100. Đọc hết tin thì quay về biểu tượng ZR. |
+| Mở ảnh toàn màn hình, thu ứng dụng xuống khay rồi mở lại | Huy hiệu gắn với cửa sổ trò chuyện, giữ đúng số sau khi mở lại ngay cả khi không có tin mới. |
+| Hai hồ sơ cùng chạy, thay đổi tỷ lệ màn hình và ngôn ngữ | Khay hiển thị tổng của các hồ sơ đang chạy. Nội dung khi rê chuột đổi ngôn ngữ. Biểu tượng không bị cắt ở tỷ lệ 125% và 150%. |
 | Ảnh đơn, album, lưới ảnh và trình xem ở mạng chậm | Có chỉ báo tải ngay trong khung, tự biến mất khi ảnh sẵn sàng. Không nhảy bố cục. Khi bật giảm chuyển động thì chỉ báo đứng yên. |
 | Video thiếu ảnh đại diện | Nút phát vẫn dùng được. Trong trình xem có chỉ báo khi tải hoặc đợi dữ liệu. |
 | Mất kết nối, máy chủ bận rồi kết nối lại | Bấm thử lại được. Lỗi tạm thời không bị gắn nhãn hết hạn. |

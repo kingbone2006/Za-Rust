@@ -17,6 +17,10 @@ cargo clippy --locked --bin za-rust -- -D clippy::correctness -D clippy::let_und
 
 4. Mô tả ngắn gọn vấn đề, cách sửa và kết quả đã kiểm thử trong phần mô tả PR (nếu sửa giao diện, hãy đính kèm ảnh chụp trước/sau ở cả chế độ Tối và Sáng).
 
+## Biểu tượng tin chưa đọc trên Windows
+
+Các mẫu chữ số và hình nền trong `assets/windows-badges.png` được tạo từ Inter Bold đi kèm dự án. Nếu sửa mẫu, dùng Python với Pillow và chạy `python scripts/render_windows_badges.py`. Chạy `cargo test --locked --bin za-rust system::tray` để kiểm tra kết quả. Khi biên dịch và chạy ứng dụng, Rust đọc ảnh đã nhúng nên không cần cài Pillow.
+
 ## Nguyên tắc kỹ thuật chung
 
 - **Thuần Rust + GPUI:** không đưa Electron, WebView, GTK hay WebKitGTK quay lại dự án.

@@ -21,7 +21,11 @@
 | Ảnh, album và video | Vòng xoay báo đang tải. Có thể thử lại khi mất kết nối. Nếu tệp hết hạn, khung ảnh hiện gợi ý nhờ người gửi gửi lại. |
 | Tin nhắn đã thu hồi | Nhãn đỏ **Đã thu hồi** kèm nội dung thiết bị còn lưu. Tin đã ẩn vẫn được che. Ứng dụng không thể khôi phục dữ liệu chưa nhận hoặc tệp đã bị máy chủ xoá. |
 | Chú thích ảnh | Bỏ đường dẫn nội bộ dạng `content://media/external/images/media/6018`, giữ phần chữ người gửi viết. |
-| Thanh tác vụ và khay hệ thống | Dùng biểu tượng ZR, hiển thị số tin chưa đọc đến `99+`. Windows có thể ẩn huy hiệu theo cài đặt hệ thống. |
+| Thanh tác vụ và khay hệ thống | Huy hiệu đỏ trên biểu tượng ZR và bong bóng xanh trong khay hiện số tin chưa đọc đến `99+`. Di chuột lên khay để xem tổng chính xác của các hồ sơ đang mở. |
+
+<img src="docs/windows-badges.png" width="608" alt="Minh hoạ khay hệ thống và thanh tác vụ khi có 0, 1, 8, 10, 25, 99 hoặc trên 99 tin chưa đọc">
+
+Khi đọc hết tin, biểu tượng ZR trở lại trong khay. Vị trí và kích thước huy hiệu trên thanh tác vụ phụ thuộc vào phiên bản Windows và cài đặt hiển thị.
 
 ## Biên dịch từ mã nguồn
 

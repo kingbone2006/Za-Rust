@@ -9,6 +9,6 @@
 
 ## Windows
 
-- **Nhận diện Za-Rust** với biểu tượng ZR và số tin chưa đọc ở thanh tác vụ và khay hệ thống.
+- **Tin chưa đọc** hiện trong bong bóng xanh ở khay hệ thống và huy hiệu đỏ trên biểu tượng ZR ở thanh tác vụ. Khi vượt 99 tin, di chuột lên khay để xem tổng chính xác.
 - **Hồ sơ riêng** cho Za-Rust. Lần đầu mở ứng dụng, bạn cần đăng nhập lại.
 - **Ghi chú phiên bản** đọc được ngoại tuyến. Ứng dụng không tự kiểm tra, tải hoặc cài bản cập nhật từ GitHub.
