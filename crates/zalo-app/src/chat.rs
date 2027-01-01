@@ -916,10 +916,10 @@ impl AppCore {
     pub async fn sync_history_remote(&self, thread_id: &str, limit: u32) -> Result<bool, String> {
         let is_group = self.is_group(thread_id);
         if let Err(e) = self.request_old_reactions(thread_id) {
-            eprintln!("[chat] requestOldReactions {thread_id}: {e}");
+            eprintln!("[chat] requestOldReactions: {e}");
         }
         if let Err(e) = self.request_old_messages(is_group) {
-            eprintln!("[chat] requestOldMessages {thread_id}: {e}");
+            eprintln!("[chat] requestOldMessages: {e}");
         }
         if !is_group {
             // Với hội thoại OA / ZNS: đồng thời kéo bổ sung các queue OA WS (513/516/518) có debounce 20s.
@@ -1880,10 +1880,7 @@ impl AppCore {
             }
         }
         if std::env::var_os("ZALUX_WS_DEBUG").is_some_and(|v| v == "1") {
-            let preview: String = resp.to_string().chars().take(320).collect();
-            eprintln!(
-                "[chat] getStatusMsg({tid}, group={is_group}) entries={parsed_entries:?} raw={preview}"
-            );
+            eprintln!("[chat] getStatusMsg group={is_group} entries={}", parsed_entries.len());
         }
         let mut unknown_uids: Vec<String> = Vec::new();
         for (uid, seen_id, deliv_id) in parsed_entries {
@@ -7446,12 +7443,8 @@ fn normalize_group_info(raw: &Value, group_id: &str) -> Value {
         .unwrap_or("")
         .to_string();
     if std::env::var_os("ZALUX_WS_DEBUG").is_some_and(|v| v == "1") {
-        let keys: Vec<&str> = info
-            .as_object()
-            .map(|o| o.keys().map(String::as_str).collect())
-            .unwrap_or_default();
         eprintln!(
-            "[group-info] gid={group_id} name={name:?} desc={desc:?} total={total_dbg} keys={keys:?}",
+            "[group-info] total={total_dbg}",
             total_dbg = info.get("totalMember").and_then(Value::as_i64).unwrap_or(-1),
         );
     }

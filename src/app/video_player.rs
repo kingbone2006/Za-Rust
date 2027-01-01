@@ -665,8 +665,7 @@ fn run_video_decode_loop(
                                 .to_string(),
                         );
                         eprintln!(
-                            "[video] ffmpeg EOF với 0 frame decode: path={} w={width} h={height} fps={fps} start={start_sec}",
-                            path.display()
+                            "[video] ffmpeg EOF với 0 frame decode: w={width} h={height} fps={fps} start={start_sec}"
                         );
                     } else {
                         s.ended = true;

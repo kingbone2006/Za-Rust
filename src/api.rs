@@ -9488,8 +9488,8 @@ pub async fn image_data_uri(url: &str, width: u32) -> Option<String> {
                 })
             }
         }
-        Err(e) => {
-            eprintln!("[img] {e}: {url}");
+        Err(_) => {
+            eprintln!("[img] Không tải được ảnh thu nhỏ");
             None
         }
     };

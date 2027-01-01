@@ -879,70 +879,31 @@ fn is_live_group_message_frame(ws_cmd: u64, v: &Value, data: &Value) -> bool {
     !(queue_request || queue_status || paged)
 }
 
+/// Keep diagnostics independent of message bodies, arbitrary field names,
+/// conversation identifiers and signed URLs, even with WS debugging enabled.
+fn push_summary(v: &Value) -> String {
+    let cmd = v.get("cmd").and_then(Value::as_u64).unwrap_or(0);
+    let sub = v.get("subCmd").and_then(Value::as_u64).unwrap_or(0);
+    let count = |key: &str| {
+        v.get("data")
+            .and_then(|data| data.get(key))
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len)
+    };
+    format!(
+        "cmd={cmd} sub={sub} msgs={} groupMsgs={} pageMsgs={} controls={} groupEvents={}",
+        count("msgs"),
+        count("groupMsgs"),
+        count("pageMsgs"),
+        count("controls"),
+        count("groupEvents")
+    )
+}
+
 /// Chuyển push WS thành sự kiện chat (tin mới, đã giao, đã xem, đang nhập).
 fn dispatch_chat(core: &AppCore, me_uid: &str, v: &Value) {
-    // Debug push thô: ZALUX_WS_DEBUG=1 → in shape event (cmd, keys, số lượng)
-    // để soi vì sao push nhóm/khác không tới.
     if std::env::var_os("ZALUX_WS_DEBUG").is_some_and(|v| v == "1") {
-        let data = v.get("data");
-        let mut keys: Vec<String> = data
-            .and_then(|d| d.as_object())
-            .map(|m| m.keys().cloned().collect())
-            .unwrap_or_default();
-        keys.sort();
-        let cmd = v.get("cmd").and_then(|x| x.as_u64()).unwrap_or(0);
-        let sub = v.get("subCmd").and_then(|x| x.as_u64()).unwrap_or(0);
-        let msgs = data
-            .and_then(|d| d.get("msgs"))
-            .and_then(|m| m.as_array())
-            .map(|a| a.len())
-            .unwrap_or(0);
-        let group_msgs = data
-            .and_then(|d| d.get("groupMsgs"))
-            .and_then(|m| m.as_array())
-            .map(|a| a.len())
-            .unwrap_or(0);
-        let page_msgs = data
-            .and_then(|d| d.get("pageMsgs"))
-            .and_then(|m| m.as_array())
-            .map(|a| a.len())
-            .unwrap_or(0);
-        let more = data
-            .and_then(|d| d.get("more"))
-            .map(|x| x.to_string())
-            .unwrap_or_default();
-        let shape: String = data
-            .and_then(|d| {
-                d.get("msgs")
-                    .and_then(|m| m.as_array())
-                    .filter(|a| !a.is_empty())
-                    .or_else(|| d.get("groupMsgs").and_then(|m| m.as_array()).filter(|a| !a.is_empty()))
-                    .or_else(|| d.get("pageMsgs").and_then(|m| m.as_array()).filter(|a| !a.is_empty()))
-            })
-            .and_then(|a| a.first())
-            .map(|m| {
-                let from = m.get("uidFrom").map(|x| x.to_string()).unwrap_or_default();
-                let to = m.get("idTo").map(|x| x.to_string()).unwrap_or_default();
-                let mk = m.get("msgKey").map(|x| x.to_string()).unwrap_or_default();
-                let mt = m.get("msgType").map(|x| x.to_string()).unwrap_or_default();
-                format!("first[uidFrom={from} idTo={to} msgKey={mk} msgType={mt}]")
-            })
-            .unwrap_or_default();
-        eprintln!(
-            "[wsdbg] cmd={cmd} sub={sub} keys={keys:?} msgs={msgs} groupMsgs={group_msgs} pageMsgs={page_msgs} more={more} {shape}"
-        );
-        if matches!(cmd, 601 | 603)
-            || data.and_then(|d| d.get("controls")).is_some()
-            || data.and_then(|d| d.get("groupEvents")).is_some()
-        {
-            let preview: String = data
-                .map(|d| d.to_string())
-                .unwrap_or_default()
-                .chars()
-                .take(420)
-                .collect();
-            eprintln!("[wsdbg-detail] cmd={cmd} sub={sub} data={preview}");
-        }
+        eprintln!("[wsdbg] {}", push_summary(v));
     }
     let Some(data) = v.get("data") else {
         return;
@@ -1095,7 +1056,7 @@ fn dispatch_chat(core: &AppCore, me_uid: &str, v: &Value) {
             }
             if act_type != "file_done" {
                 if std::env::var("ZALUX_WS_DEBUG").as_deref() == Ok("1") && !act_type.is_empty() {
-                    eprintln!("[ws-control] unhandled act_type={act_type} content={content}");
+                    eprintln!("[ws-control] unhandled control event");
                 }
                 continue;
             }
@@ -1117,7 +1078,7 @@ fn dispatch_chat(core: &AppCore, me_uid: &str, v: &Value) {
         let is_group = key == "reactGroups";
         let mut applied_in_batch: usize = 0;
         if std::env::var("ZALO_SIDECAR_DEBUG").is_ok() {
-            eprintln!("[react] {key} count={} first={}", arr.len(), arr.first().cloned().unwrap_or(Value::Null));
+            eprintln!("[react] {key} count={}", arr.len());
         }
         for r in arr {
             // `content` có thể là chuỗi JSON hoặc object (server đổi shape);
@@ -1261,7 +1222,7 @@ fn dispatch_chat(core: &AppCore, me_uid: &str, v: &Value) {
                 .map(|x| x.to_string())
                 .unwrap_or_else(|| "0".to_string());
             eprintln!(
-                "[live] reaction queue cmd={ws_cmd} key={key} batch={} applied={applied_in_batch} more={more_flag}",
+                "[live] reaction queue cmd={ws_cmd} key={key} batch={} applied={applied_in_batch}",
                 arr.len()
             );
             if matches!(ws_cmd, 610 | 611) && applied_in_batch > 0 && matches!(more_flag.as_str(), "0" | "false") {
@@ -1865,12 +1826,8 @@ fn dispatch_chat(core: &AppCore, me_uid: &str, v: &Value) {
         }
     }
     if ws_debug && frame_is_receipt {
-        let keys: Vec<&str> = data
-            .as_object()
-            .map(|m| m.keys().map(String::as_str).collect())
-            .unwrap_or_default();
         eprintln!(
-            "[live] receipt frame cmd={hdr_cmd} sub={hdr_sub} items={} keys={keys:?}",
+            "[live] receipt frame cmd={hdr_cmd} sub={hdr_sub} items={}",
             receipt_items.len()
         );
     }
@@ -1995,8 +1952,7 @@ fn dispatch_chat(core: &AppCore, me_uid: &str, v: &Value) {
         }
         if ws_debug && frame_is_receipt {
             eprintln!(
-                "[live] receipt item cmd={hdr_cmd} sub={hdr_sub} seen={is_seen} thread={thread} msg_id={msg_id_num} ts={emit_ts} raw={}",
-                d.to_string().chars().take(240).collect::<String>()
+                "[live] receipt item cmd={hdr_cmd} sub={hdr_sub} seen={is_seen}"
             );
         }
         core.emit(
@@ -2707,6 +2663,24 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn push_debug_summary_reports_counts_without_private_payloads() {
+        let event = json!({
+            "cmd": 601, "subCmd": 2,
+            "data": {
+                "msgs": [{"uidFrom": "private", "msgKey": "private", "content": "private"}],
+                "groupMsgs": [{"idTo": 123456789}, {}],
+                "controls": [{"content": {"link": "https://example.org/?token=private"}}],
+                "groupEvents": [{"name": "private"}],
+                "private-key": true
+            }
+        });
+        assert_eq!(
+            push_summary(&event),
+            "cmd=601 sub=2 msgs=1 groupMsgs=2 pageMsgs=0 controls=1 groupEvents=1"
+        );
+    }
 
     static SEQ: AtomicU64 = AtomicU64::new(0);
 

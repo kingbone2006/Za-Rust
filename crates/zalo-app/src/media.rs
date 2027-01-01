@@ -2574,7 +2574,7 @@ impl AppCore {
             );
         }
         if std::env::var("ZALO_SIDECAR_DEBUG").is_ok() {
-            eprintln!("[upload] chunk result: {last}");
+            eprintln!("[upload] completed {} chunks", plan.chunks);
         }
         Ok(last)
     }

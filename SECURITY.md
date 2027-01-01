@@ -7,6 +7,12 @@
 - Phạm vi mã hoá trên không bao gồm mọi tệp. Hãy bảo vệ ảnh đã tải, thư mục cache, nhật ký và ảnh chụp màn hình. Không gửi nguyên thư mục hồ sơ cho người khác.
 - Tin đã thu hồi có thể còn nội dung hoặc thông tin tệp trong bản lưu trên thiết bị. Za-Rust hiển thị phần còn lưu kèm nhãn **Đã thu hồi**. Khi bạn mở ảnh, video hay sticker, ứng dụng có thể yêu cầu tài nguyên theo liên kết còn hiệu lực. Hãy tôn trọng quyền riêng tư của người gửi.
 
+## Nhật ký và kiểm thử
+
+Lỗi đăng nhập QR chỉ giữ mã lỗi số từ phản hồi máy chủ. Phần chẩn đoán sự kiện trò chuyện ghi số lượng tin và mã lệnh. Các thay đổi này không xoá nhật ký mà phiên bản cũ đã tạo. Trước khi chia sẻ, vẫn cần kiểm tra và che tên, nội dung tin nhắn, đường dẫn trên máy, định danh và liên kết riêng tư.
+
+Để kiểm tra giao diện mà không đăng nhập, dùng [kiểm tra ngoại tuyến](docs/TESTING.md#kiểm-tra-ngoại-tuyến). Các lệnh `--api-check`, `--api-watch` và các bài thử kết nối thật được đánh dấu `#[ignore]` có thể sử dụng tài khoản đang đăng nhập. Chỉ chạy chúng với tài khoản thử và không công khai đầu ra.
+
 ## Kết nối và quyền hệ thống
 
 | Chức năng | Dữ liệu và kết nối cần lưu ý |
