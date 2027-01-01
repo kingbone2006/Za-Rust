@@ -38,6 +38,17 @@ jobs:
           cargo clippy --locked --bin za-rust -- -D clippy::correctness -D clippy::let_underscore_future
           cargo test --locked --workspace
           cargo build --locked --release --bin za-rust
+      - name: Verify Windows product and version
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = python -c "from scripts.package_release import ROOT, release_version; print(release_version(ROOT))"
+          $info = (Get-Item -LiteralPath 'target/release/za-rust.exe').VersionInfo
+          if ($info.ProductName -cne 'Za-Rust' -or $info.FileDescription -cne 'Za-Rust' -or
+              $info.OriginalFilename -cne 'Za-Rust.exe' -or $info.ProductVersion -cne $version -or
+              $info.FileVersion -cne $version -or $info.IsPreRelease -ne ($version -like '*-rc.*')) {
+            throw 'Windows resources do not match the Za-Rust manifest'
+          }
       - name: Package source, Windows x64, and checksums
         shell: pwsh
         run: |

@@ -36,7 +36,7 @@ Invoke-WebRequest -Uri $url -OutFile $archive
 python scripts/package_release.py --ffmpeg $archive
 ```
 
-Script kiểm tra kiến trúc PE x64 và mã SHA-256 của gói FFmpeg trước khi lấy `ffmpeg.exe`, `ffprobe.exe` cùng giấy phép. Gói ZIP có thư mục `ui/assets` chứa emoji, tài liệu về nguồn gốc, thông báo giấy phép và `Za-Rust.exe`. Bản tự build nên chạy kiểm thử với cả thư mục đã giải nén để phát hiện tài nguyên bị thiếu.
+Script kiểm tra kiến trúc PE x64, bảy cỡ biểu tượng ZR trong tài nguyên Windows và mã SHA-256 của gói FFmpeg trước khi lấy `ffmpeg.exe`, `ffprobe.exe` cùng giấy phép. Gói ZIP có thư mục `ui/assets` chứa emoji, tài liệu về nguồn gốc, thông báo giấy phép và `Za-Rust.exe`. Bản tự build nên chạy kiểm thử với cả thư mục đã giải nén để phát hiện tài nguyên bị thiếu.
 
 ## Nhánh và bản phát hành thử
 

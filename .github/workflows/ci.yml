@@ -7,7 +7,7 @@ on:
       - 'docs/**'
       - 'LICENSE'
   push:
-    branches: [main, 'feature/**', 'release/**']
+    branches: [main, 'feature/**', 'fix/**', 'release/**']
     paths-ignore:
       - 'docs/**'
       - 'LICENSE'

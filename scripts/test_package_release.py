@@ -47,16 +47,43 @@ class ReleaseTests(unittest.TestCase):
             if "://" not in link and not link.startswith("#"):
                 self.assertIn(link.split("#")[0], package.WINDOWS_FILES)
 
+    @staticmethod
+    def windows_fixture(resources):
+        dos = b"MZ" + bytes(58) + struct.pack("<I", 64)
+        header = struct.pack("<4sHH16x", b"PE\0\0", 0x8664, 1)
+        section = struct.pack("<8s8xII16x", b".rsrc", len(resources), 64 + 24 + 40)
+        return dos + header + section + resources
+
     def test_binary_must_target_x64(self):
         path = self.root / "sample"
         for header in (b"", b"MZ", b"MZ" + bytes(64)):
             path.write_bytes(header)
             with self.assertRaises(ValueError):
-                package.check_windows_binary(path)
+                package.check_windows_binary(path, package.ROOT / "assets/Za-Rust.ico")
         for arch in (0x014C, 0xAA64):
             path.write_bytes(b"MZ" + bytes(58) + struct.pack("<I4sH", 64, b"PE\0\0", arch))
             with self.assertRaisesRegex(ValueError, "x64"):
-                package.check_windows_binary(path)
+                package.check_windows_binary(path, package.ROOT / "assets/Za-Rust.ico")
+
+    def test_truncated_pe_is_rejected(self):
+        path = self.root / "sample"
+        binary = self.windows_fixture(b"resource")
+        for end in (70, 100, len(binary) - 1):
+            path.write_bytes(binary[:end])
+            with self.assertRaisesRegex(ValueError, "Truncated Windows"):
+                package.check_windows_binary(path, package.ROOT / "assets/Za-Rust.ico")
+
+    def test_all_icon_sizes_must_be_embedded_as_resources(self):
+        path = self.root / "sample"
+        icon = package.ROOT / "assets/Za-Rust.ico"
+        data = icon.read_bytes()
+        path.write_bytes(self.windows_fixture(data))
+        package.check_windows_binary(path, icon)
+        # Even if the correct icon data appears elsewhere in the file, the last
+        # frame in the resource section must match the release assets.
+        path.write_bytes(self.windows_fixture(data[:-1]) + data)
+        with self.assertRaisesRegex(ValueError, "Missing Za-Rust icon"):
+            package.check_windows_binary(path, icon)
 
     def test_unverified_media_tools_are_rejected(self):
         path = self.root / "untrusted.zip"
@@ -85,7 +112,7 @@ class ReleaseTests(unittest.TestCase):
         path = self.root / "out.zip"
         binary = self.root / "target/release/za-rust.exe"
         binary.parent.mkdir(parents=True)
-        binary.write_bytes(b"MZ" + bytes(58) + struct.pack("<I4sH", 64, b"PE\0\0", 0x8664))
+        binary.write_bytes(self.windows_fixture((package.ROOT / "assets/Za-Rust.ico").read_bytes()))
         for name in package.WINDOWS_FILES:
             original = package.ROOT / name
             dest = self.root / name

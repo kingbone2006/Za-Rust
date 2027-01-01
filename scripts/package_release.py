@@ -109,7 +109,15 @@ def source_zip(path, version):
             raise ValueError("Corrupt source archive")
 
 
-def check_windows_binary(path):
+def read_header(stream, layout):
+    size = struct.calcsize(layout)
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError("Truncated Windows header")
+    return struct.unpack(layout, data)
+
+
+def check_windows_binary(path, icon):
     with path.open("rb") as stream:
         header = stream.read(64)
         if len(header) != 64 or header[:2] != b"MZ":
@@ -117,6 +125,37 @@ def check_windows_binary(path):
         stream.seek(struct.unpack_from("<I", header, 60)[0])
         if stream.read(6) != b"PE\x00\x00\x64\x86":
             raise ValueError("Expected a Windows x64 executable")
+        # COFF header after Signature and Machine, followed by 40-byte section headers.
+        count, optional_size = read_header(stream, "<H12xH2x")
+        stream.seek(optional_size, 1)
+        for _ in range(count):
+            name, length, offset = read_header(stream, "<8s8xII16x")
+            if name.rstrip(b"\0") == b".rsrc":
+                if offset + length > path.stat().st_size:
+                    raise ValueError("Truncated Windows resources")
+                stream.seek(offset)
+                resources = stream.read(length)
+                break
+        else:
+            raise ValueError("Missing Windows resources")
+
+    # rc.exe stores the raw image payload of each ICO frame as an RT_ICON resource.
+    data = icon.read_bytes()
+    if len(data) < 6:
+        raise ValueError("Invalid Windows icon")
+    reserved, kind, frames = struct.unpack_from("<HHH", data)
+    if reserved != 0 or kind != 1 or not frames or 6 + frames * 16 > len(data):
+        raise ValueError("Invalid Windows icon")
+    sizes = set()
+    for index in range(frames):
+        w, h, length, offset = struct.unpack_from("<BB6xII", data, 6 + index * 16)
+        if w != h or not length or offset + length > len(data):
+            raise ValueError("Invalid icon frame")
+        if data[offset:offset + length] not in resources:
+            raise ValueError(f"Missing Za-Rust icon at {w or 256}px")
+        sizes.add(w or 256)
+    if not {16, 24, 32, 48, 64, 128, 256}.issubset(sizes):
+        raise ValueError("Missing Windows icon sizes")
 
 
 def add_media_tools(output, archive_path):
@@ -140,7 +179,7 @@ def add_media_tools(output, archive_path):
 
 def windows_zip(path, ffmpeg):
     binary = ROOT / "target/release/za-rust.exe"
-    check_windows_binary(binary)
+    check_windows_binary(binary, ROOT / "assets/Za-Rust.ico")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as output:
         output.write(binary, "Za-Rust.exe")
         for name in WINDOWS_FILES:
