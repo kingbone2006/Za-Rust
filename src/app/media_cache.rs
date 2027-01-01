@@ -8,6 +8,8 @@
 //!
 //! Có khử trùng inflight (waiter fan-out) và backoff lỗi hợp lý, không chặn luồng UI GPUI.
 
+mod inflight;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -83,8 +85,6 @@ pub struct StickerFrames {
     pub frames: Vec<Arc<RenderImage>>,
     pub delay_ms: u32,
 }
-
-type ReadyCb = Box<dyn FnOnce(String) + Send + 'static>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pool {
@@ -272,7 +272,7 @@ struct CacheInner {
     stickers_bytes: usize,
     /// Đúng 1 GIF động đang hover trong Picker (không bao giờ nạp 30 GIF động cùng lúc làm tràn Polychrome GPU atlas).
     hover_gif: Option<(String, Arc<StickerFrames>)>,
-    inflight: HashMap<String, Vec<ReadyCb>>,
+    inflight: inflight::Inflight,
     /// Khoá prefetch HD được ảnh chính (slide hiện tại) promote — tác vụ đang chạy
     /// không bị huỷ theo `slide_gen` mà hoàn thành luôn cho ảnh chính đang chờ.
     inflight_promoted: HashSet<String>,
@@ -296,7 +296,7 @@ impl CacheInner {
             stickers: HashMap::new(),
             stickers_bytes: 0,
             hover_gif: None,
-            inflight: HashMap::new(),
+            inflight: inflight::Inflight::default(),
             inflight_promoted: HashSet::new(),
             inflight_lb_gen: HashMap::new(),
             failed: HashMap::new(),
@@ -373,7 +373,7 @@ pub fn current_lightbox_slide_gen() -> u64 {
 }
 
 fn remove_inflight_key(g: &mut CacheInner, key: &str) {
-    let _ = g.inflight.remove(key);
+    g.inflight.cancel(key);
     let _ = g.inflight_promoted.remove(key);
     let _ = g.inflight_lb_gen.remove(key);
 }
@@ -1581,7 +1581,7 @@ fn request_image_inner(
     let exp_key = expired_key(&src);
     let lb_gen = LIGHTBOX_GEN.load(Ordering::SeqCst);
     let t = next_tick();
-    {
+    let ticket = {
         let mut g = cache().lock().ok()?;
         if let Some(hit) = g.pool_mut(pool).get(&key, t) {
             return Some(hit);
@@ -1608,7 +1608,7 @@ fn request_image_inner(
                         .insert(key.clone(), LIGHTBOX_GEN.load(Ordering::SeqCst));
                 }
             }
-            if let Some(waiters) = g.inflight.get_mut(&key) {
+            if let Some(waiters) = g.inflight.waiters(&key) {
                 if cancel_slide_gen.is_none() {
                     // Ảnh chính luôn được giữ waiter: tối đa 3, quá thì thay phần tử cuối.
                     if waiters.len() < 3 {
@@ -1626,8 +1626,8 @@ fn request_image_inner(
         if pool == Pool::LightboxHd {
             g.inflight_lb_gen.insert(key.clone(), lb_gen);
         }
-        g.inflight.insert(key.clone(), vec![Box::new(on_ready)]);
-    }
+        g.inflight.start(key.clone(), Box::new(on_ready))
+    };
 
     let src_bg = src.clone();
     let key_bg = key.clone();
@@ -1639,6 +1639,10 @@ fn request_image_inner(
             let slide_moved = cancel_slide_gen
                 .is_some_and(|sg| LIGHTBOX_SLIDE_GEN.load(Ordering::SeqCst) != sg);
             if let Ok(mut g) = cache().lock() {
+                // After a cache clear, this key may already belong to another session.
+                if !g.inflight.current(&key_bg, ticket) {
+                    return true;
+                }
                 // HIGH-06: so với `LIGHTBOX_GEN` hiệu lực mới nhất của key dưới
                 // lock (có thể đã được promote khi Lightbox mở lại).
                 let effective_lb_gen = g.inflight_lb_gen.get(&key_bg).copied().unwrap_or(lb_gen);
@@ -1688,7 +1692,9 @@ fn request_image_inner(
         };
         let mut dropped = Vec::new();
         let waiters = if let Ok(mut g) = cache().lock() {
-            let ws = g.inflight.remove(&key_bg).unwrap_or_default();
+            let Some(ws) = g.inflight.finish(&key_bg, ticket) else {
+                return;
+            };
             // Điểm chốt 4: kiểm tra promoted trực tiếp dưới lock (tránh deadlock
             // re-lock trong `is_cancelled()`).
             let promoted = g.inflight_promoted.remove(&key_bg);
@@ -1753,7 +1759,7 @@ pub fn request_emoji_cell(
         return Some(hit);
     }
     let key = format!("emoji:{pos}");
-    {
+    let ticket = {
         let mut g = cache().lock().ok()?;
         if let Some(hit) = g.emojis.get(&key, next_tick()) {
             return Some(hit);
@@ -1763,14 +1769,14 @@ pub fn request_emoji_cell(
                 return None;
             }
         }
-        if let Some(waiters) = g.inflight.get_mut(&key) {
+        if let Some(waiters) = g.inflight.waiters(&key) {
             if waiters.len() < 2 {
                 waiters.push(Box::new(on_ready));
             }
             return None;
         }
-        g.inflight.insert(key.clone(), vec![Box::new(on_ready)]);
-    }
+        g.inflight.start(key.clone(), Box::new(on_ready))
+    };
     let key_bg = key.clone();
     super::spawn_bg(async move {
         static EMOJI_SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
@@ -1786,7 +1792,9 @@ pub fn request_emoji_cell(
         drop(_permit);
         let mut dropped = Vec::new();
         let waiters = if let Ok(mut g) = cache().lock() {
-            let ws = g.inflight.remove(&key_bg).unwrap_or_default();
+            let Some(ws) = g.inflight.finish(&key_bg, ticket) else {
+                return;
+            };
             if let Some(img) = decoded {
                 g.failed.remove(&key_bg);
                 g.emojis
@@ -1884,7 +1892,7 @@ pub fn request_monochrome_emoji_cell(
         return Some(hit);
     }
     let key = monochrome_emoji_key(&pos, is_dark);
-    {
+    let ticket = {
         let mut g = cache().lock().ok()?;
         if let Some(hit) = g.emojis.get(&key, next_tick()) {
             return Some(hit);
@@ -1894,14 +1902,14 @@ pub fn request_monochrome_emoji_cell(
                 return None;
             }
         }
-        if let Some(waiters) = g.inflight.get_mut(&key) {
+        if let Some(waiters) = g.inflight.waiters(&key) {
             if waiters.len() < 2 {
                 waiters.push(Box::new(on_ready));
             }
             return None;
         }
-        g.inflight.insert(key.clone(), vec![Box::new(on_ready)]);
-    }
+        g.inflight.start(key.clone(), Box::new(on_ready))
+    };
     let key_bg = key.clone();
     super::spawn_bg(async move {
         static MONO_EMOJI_SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
@@ -1917,7 +1925,9 @@ pub fn request_monochrome_emoji_cell(
         drop(_permit);
         let mut dropped = Vec::new();
         let waiters = if let Ok(mut g) = cache().lock() {
-            let ws = g.inflight.remove(&key_bg).unwrap_or_default();
+            let Some(ws) = g.inflight.finish(&key_bg, ticket) else {
+                return;
+            };
             if let Some(img) = decoded {
                 g.failed.remove(&key_bg);
                 g.emojis
@@ -1972,7 +1982,7 @@ pub fn request_gif_hover_frames(
         return None;
     }
     let key = format!("gifhover:{target_w}:{src}");
-    {
+    let ticket = {
         let mut g = cache().lock().ok()?;
         if let Some((ref k, ref sf)) = g.hover_gif {
             if k == &key {
@@ -1984,14 +1994,14 @@ pub fn request_gif_hover_frames(
                 return None;
             }
         }
-        if let Some(waiters) = g.inflight.get_mut(&key) {
+        if let Some(waiters) = g.inflight.waiters(&key) {
             if waiters.len() < 2 {
                 waiters.push(Box::new(on_ready));
             }
             return None;
         }
-        g.inflight.insert(key.clone(), vec![Box::new(on_ready)]);
-    }
+        g.inflight.start(key.clone(), Box::new(on_ready))
+    };
     let key_bg = key.clone();
     super::spawn_bg(async move {
         let bytes = fetch_raw_bytes(&src, target_w).await;
@@ -2058,7 +2068,9 @@ pub fn request_gif_hover_frames(
         };
         let mut dropped = Vec::new();
         let waiters = if let Ok(mut g) = cache().lock() {
-            let ws = g.inflight.remove(&key_bg).unwrap_or_default();
+            let Some(ws) = g.inflight.finish(&key_bg, ticket) else {
+                return;
+            };
             if let Some(sf) = decoded {
                 g.failed.remove(&key_bg);
                 if let Some((_, old_sf)) = g.hover_gif.replace((key_bg.clone(), sf)) {
@@ -2193,7 +2205,7 @@ pub fn request_sticker_frames(
     }
     let key = format!("sticker-frames:{sticker_id}:{size}");
     let t = next_tick();
-    {
+    let ticket = {
         let mut g = cache().lock().ok()?;
         if let Some((hit, _, last)) = g.stickers.get_mut(&key) {
             *last = t;
@@ -2205,14 +2217,14 @@ pub fn request_sticker_frames(
                 return None;
             }
         }
-        if let Some(waiters) = g.inflight.get_mut(&key) {
+        if let Some(waiters) = g.inflight.waiters(&key) {
             if waiters.len() < 4 {
                 waiters.push(Box::new(on_ready));
             }
             return None;
         }
-        g.inflight.insert(key.clone(), vec![Box::new(on_ready)]);
-    }
+        g.inflight.start(key.clone(), Box::new(on_ready))
+    };
     let key_bg = key.clone();
     super::spawn_bg(async move {
         let mut decoded: Option<Arc<StickerFrames>> = None;
@@ -2238,7 +2250,9 @@ pub fn request_sticker_frames(
         }
         let mut dropped = Vec::new();
         let (waiters, retry_needed) = if let Ok(mut g) = cache().lock() {
-            let ws = g.inflight.remove(&key_bg).unwrap_or_default();
+            let Some(ws) = g.inflight.finish(&key_bg, ticket) else {
+                return;
+            };
             if let Some(sf) = decoded {
                 g.failed.remove(&key_bg);
                 g.insert_sticker(key_bg.clone(), sf, next_tick(), &mut dropped);
@@ -2276,7 +2290,7 @@ pub fn request_sticker(
     }
     let key = format!("sticker:{sticker_id}:{size}");
     let t = next_tick();
-    {
+    let ticket = {
         let mut g = cache().lock().ok()?;
         if let Some(hit) = g.media.get(&key, t) {
             return Some(hit);
@@ -2286,14 +2300,14 @@ pub fn request_sticker(
                 return None;
             }
         }
-        if let Some(waiters) = g.inflight.get_mut(&key) {
+        if let Some(waiters) = g.inflight.waiters(&key) {
             if waiters.len() < 2 {
                 waiters.push(Box::new(on_ready));
             }
             return None;
         }
-        g.inflight.insert(key.clone(), vec![Box::new(on_ready)]);
-    }
+        g.inflight.start(key.clone(), Box::new(on_ready))
+    };
     let key_bg = key.clone();
     super::spawn_bg(async move {
         let mut decoded: Option<Arc<RenderImage>> = None;
@@ -2325,7 +2339,9 @@ pub fn request_sticker(
         }
         let mut dropped = Vec::new();
         let waiters = if let Ok(mut g) = cache().lock() {
-            let ws = g.inflight.remove(&key_bg).unwrap_or_default();
+            let Some(ws) = g.inflight.finish(&key_bg, ticket) else {
+                return;
+            };
             if let Some(img) = decoded {
                 g.failed.remove(&key_bg);
                 g.media
