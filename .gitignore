@@ -1,4 +1,6 @@
 **/target/
+/recovery/
+/Za-Rust-Data/
 /dist
 *.log
 crates/*/Cargo.lock
