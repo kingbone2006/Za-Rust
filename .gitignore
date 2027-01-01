@@ -13,7 +13,17 @@ __pycache__/
 
 # Local session & runtime data
 session.json
+profiles.json
+cookies.json
+/io.github.kingbone2006.ZaRust/
 *.db
+*.db-wal
+*.db-shm
 *.sqlite*
+*.key
+*.pem
+*.pfx
+*.p12
+*.bundle
 .env
 .env.*

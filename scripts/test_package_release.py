@@ -1,3 +1,4 @@
+import re
 import struct
 import unittest
 from pathlib import Path
@@ -29,12 +30,22 @@ class ReleaseTests(unittest.TestCase):
         for name in (
             "target/build", "recovery/notes.md", "Za-Rust-Data/history", "profiles.json",
             "cache/session.json", ".env.local", "image.sqlite-wal", "secrets.pem",
+            "io.github.kingbone2006.ZaRust/notes", "cookies.json", "db/chat.db-wal",
+            "identity.pfx", "history.bundle", "C:/personal", "file:extra",
             "bin/Za-Rust.EXE", "../nested", "/absolute", "data\\logs", "latest.json",
         ):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Unexpected file"):
                 package.check_source([*files, name])
         with self.assertRaisesRegex(ValueError, "Missing source"):
             package.check_source([name for name in files if name != "LICENSE"])
+
+    def test_readme_links_and_images_ship_in_windows_package(self):
+        readme = (package.ROOT / "README.md").read_text(encoding="utf-8")
+        links = re.findall(r"\]\(([^)]+)\)", readme) + re.findall(r'<img [^>]*src="([^"]+)"', readme)
+        self.assertIn("docs/windows-badges.png", links)
+        for link in links:
+            if "://" not in link and not link.startswith("#"):
+                self.assertIn(link.split("#")[0], package.WINDOWS_FILES)
 
     def test_binary_must_target_x64(self):
         path = self.root / "sample"

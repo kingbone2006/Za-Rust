@@ -15,9 +15,14 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 FFMPEG_URL = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
 FFMPEG_SHA256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
-DOCUMENTS = ("LICENSE", "TRADEMARK.md", "README.md", "CHANGELOG.md", "docs/SOURCE.md")
+DOCUMENTS = (
+    "LICENSE", "TRADEMARK.md", "README.md", "CHANGELOG.md", "SECURITY.md",
+    "CONTRIBUTING.md", "ROADMAP.md", "docs/DESIGN_PHILOSOPHY.md",
+    "docs/PACKAGING.md", "docs/SOURCE.md", "docs/TESTING.md",
+)
 WINDOWS_FILES = (
     *DOCUMENTS,
+    "docs/windows-badges.png",
     "assets/Za-Rust.png",
     "assets/Za-Rust.ico",
     "assets/fonts/OFL-BeVietnamPro.txt",
@@ -72,11 +77,18 @@ def check_source(names):
         if (
             path.is_absolute()
             or "\\" in name
-            or set(path.parts) & {"..", ".git", "target", "recovery", "za-rust-data", "dist"}
-            or path.name in {"session.json", "profiles.json", "latest.json"}
+            or ":" in name
+            or set(path.parts) & {
+                "..", ".git", "target", "recovery", "za-rust-data", "dist",
+                "io.github.kingbone2006.zarust",
+            }
+            or path.name in {"session.json", "profiles.json", "latest.json", "cookies.json"}
             or path.name.startswith(".env")
             or ".sqlite" in path.name
-            or path.suffix in {".db", ".exe", ".dll", ".pdb", ".key", ".pem", ".log", ".zip"}
+            or path.suffix in {
+                ".db", ".db-wal", ".db-shm", ".exe", ".dll", ".pdb", ".key", ".pem",
+                ".pfx", ".p12", ".log", ".zip", ".bundle",
+            }
         ):
             raise ValueError(f"Unexpected file in source archive: {name!r}")
 
