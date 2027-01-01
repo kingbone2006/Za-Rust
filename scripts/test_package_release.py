@@ -24,6 +24,21 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Cargo.lock"):
             package.release_version(self.root)
 
+    def test_embedded_changelog_must_match_the_release_version(self):
+        (self.root / "Cargo.toml").write_text('[package]\nname="za-rust"\nversion="1.0.1"\n')
+        (self.root / "Cargo.lock").write_text('[[package]]\nname="za-rust"\nversion="1.0.1"\n')
+        (self.root / "CHANGELOG.md").write_text("# Za-Rust v1.0.0\n")
+        with self.assertRaisesRegex(ValueError, "CHANGELOG.md"):
+            package.release_version(self.root)
+        (self.root / "CHANGELOG.md").write_text("# Za-Rust v1.0.1\n")
+        self.assertEqual(package.release_version(self.root), "1.0.1")
+
+    def test_source_names_must_be_unique_when_extracted_on_windows(self):
+        files = ["Cargo.toml", "Cargo.lock", "build.rs", "src/main.rs", *package.WINDOWS_FILES]
+        for duplicate in ["src/main.rs", "Src/Main.rs", "ASSETS/ZA-RUST.PNG"]:
+            with self.subTest(duplicate=duplicate), self.assertRaisesRegex(ValueError, "Duplicate"):
+                package.check_source([*files, duplicate])
+
     def test_source_cannot_contain_personal_or_binary_files(self):
         files = ["Cargo.toml", "Cargo.lock", "build.rs", "src/main.rs", *package.WINDOWS_FILES]
         package.check_source(files)

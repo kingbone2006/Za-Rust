@@ -64,6 +64,9 @@ def release_version(root, tag=None):
     lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
     if [pkg["version"] for pkg in lock["package"] if pkg["name"] == "za-rust"] != [version]:
         raise ValueError("Update Cargo.lock to match Cargo.toml")
+    heading = (root / "CHANGELOG.md").read_text(encoding="utf-8").partition("\n")[0]
+    if heading != f"# Za-Rust v{version}":
+        raise ValueError("Update CHANGELOG.md to match Cargo.toml")
     return version
 
 
@@ -72,8 +75,12 @@ def check_source(names):
     missing = required.difference(names)
     if missing:
         raise ValueError(f"Missing source files: {sorted(missing)}")
+    seen = set()
     for name in names:
         path = PurePosixPath(name.lower())
+        if path in seen:
+            raise ValueError(f"Duplicate Windows path in source archive: {name!r}")
+        seen.add(path)
         if (
             path.is_absolute()
             or "\\" in name
@@ -95,16 +102,22 @@ def check_source(names):
 
 def source_zip(path, version):
     prefix = f"Za-Rust-{version}/"
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).strip()
+    tracked = subprocess.check_output(
+        ["git", "ls-tree", "-rz", "--name-only", commit.decode("ascii")], cwd=ROOT,
+    ).decode("utf-8").split("\0")[:-1]
+    check_source(tracked)
     subprocess.run(
         ["git", "-c", "core.autocrlf=false", "archive", "--format=zip", f"--prefix={prefix}",
-         f"--output={path}", "HEAD"],
+         f"--output={path}", commit.decode("ascii")],
         cwd=ROOT, check=True,
     )
     with zipfile.ZipFile(path) as archive:
         files = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
         if not all(name.startswith(prefix) for name in files):
             raise ValueError("Unexpected source prefix")
-        check_source([name.removeprefix(prefix) for name in files])
+        if archive.comment != commit or sorted(files) != sorted(prefix + name for name in tracked):
+            raise ValueError("Source archive does not match the selected Git commit")
         if archive.testzip() is not None:
             raise ValueError("Corrupt source archive")
 
