@@ -31,6 +31,28 @@ fn json_id(v: Option<&Value>) -> String {
     }
 }
 
+fn recall_ids(payload: &Value) -> HashSet<String> {
+    // Most history rows have an empty client ID. A blank event ID must never
+    // match all of those rows at once.
+    payload.get("ids").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|value| match value {
+            Value::String(s) => Some(s.trim().to_owned()),
+            Value::Number(n) => n.as_u64().map(|id| id.to_string()),
+            _ => None,
+        })
+        .filter(|id| !id.is_empty() && id != "0")
+        .collect()
+}
+
+#[test]
+fn recall_ids_ignore_missing_identifiers_and_accept_numeric_ids() {
+    let ids = recall_ids(&serde_json::json!({
+        "ids": ["", "  ", "0", 0, true, null, 23, "23", " c1 "]
+    }));
+    assert_eq!(ids, HashSet::from(["23".to_owned(), "c1".to_owned()]));
+    assert!(recall_ids(&serde_json::json!({})).is_empty());
+}
+
 fn last_sync_reload_slot() -> &'static Mutex<(Option<u64>, Instant)> {
     static LAST_SYNC_RELOAD: OnceLock<Mutex<(Option<u64>, Instant)>> = OnceLock::new();
     LAST_SYNC_RELOAD
@@ -2697,19 +2719,10 @@ pub fn handle_chat_event(store: &Entity<AppStore>, payload: Value, cx: &mut App)
             .detach();
         }
         "recall" => {
-            let ids: Vec<String> = payload
-                .get("ids")
-                .and_then(|x| x.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|x| x.as_str().map(ToString::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            if ids.is_empty() {
+            let gone = recall_ids(&payload);
+            if gone.is_empty() {
                 return;
             }
-            let gone: HashSet<String> = ids.into_iter().collect();
             if is_active_thread {
                 let changed = store.update(cx, |s, cx| {
                     let lang = s.lang();
@@ -2720,23 +2733,8 @@ pub fn handle_chat_event(store: &Entity<AppStore>, payload: Value, cx: &mut App)
                         s.drop_forward_msgs(|m| gone.contains(&m.id) || gone.contains(&m.cli_id));
                     for m in s.messages.iter_mut() {
                         if gone.contains(&m.id) || gone.contains(&m.cli_id) {
-                            if m.kind != "chat.undo" {
-                                let orig_text = if !m.text.trim().is_empty() {
-                                    m.text.clone()
-                                } else if let Some(att) = &m.attachment {
-                                    format!("[{}] {}", att.kind, att.title)
-                                } else if m.sticker.is_some() {
-                                    "[Sticker]".to_string()
-                                } else {
-                                    String::new()
-                                };
-                                m.raw = serde_json::json!({
-                                    "recalled": true,
-                                    "orig_type": m.kind,
-                                    "orig_text": orig_text,
-                                    "orig_content": m.raw,
-                                })
-                                .to_string();
+                            if let Some(snapshot) = api::saved_message::snapshot_for_recall(m) {
+                                m.raw = snapshot;
                             }
                             m.kind = "chat.undo".to_string();
                             m.text = recalled_label.clone();
@@ -2746,6 +2744,8 @@ pub fn handle_chat_event(store: &Entity<AppStore>, payload: Value, cx: &mut App)
                             m.rich = None;
                             m.rtf = None;
                             m.reactions.clear();
+                            m.reaction_users.clear();
+                            m.mentions.clear();
                             changed = true;
                         }
                     }

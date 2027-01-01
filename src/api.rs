@@ -17,6 +17,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use zalo_app::AppCore;
 
 pub(crate) mod media_caption;
+pub(crate) mod saved_message;
 
 struct Shared {
     core: std::sync::Arc<AppCore>,
@@ -4431,7 +4432,7 @@ fn extract_captured_payload(
     raw_text: &str,
     content: &str,
 ) -> (String, String, String, String, i64, String, String, bool) {
-    let mut text = raw_text.trim().to_string();
+    let mut text = saved_message::display_text(raw_text).unwrap_or_default();
     let mut orig_type = String::new();
     let mut file_title = String::new();
     let mut file_url = String::new();
@@ -4449,26 +4450,31 @@ fn extract_captured_payload(
                        media_url: &mut String,
                        media_thumb: &mut String,
                        media_is_video: &mut bool| {
-        let t_txt = str_of(cv, "text");
-        if !t_txt.trim().is_empty() && t_txt.trim() != "Tin nhắn đã được thu hồi" {
-            *text = t_txt.trim().to_string();
+        if let Some(value) = cv["text"].as_str().and_then(saved_message::display_text) {
+            *text = value;
         }
-        let href = str_of(cv, "href");
-        let title = str_of(cv, "title");
-        let desc = str_of(cv, "description");
-        let thumb = str_of(cv, "thumb");
-        let params_raw = str_of(cv, "params");
-        let params_v = serde_json::from_str::<Value>(&params_raw).ok();
-
-        let is_file = effective_type == "share.file"
-            || effective_type == "chat.file"
-            || (!href.is_empty() && href.contains("dlfl.vn"));
-        let is_video = effective_type == "chat.video.msg"
-            || href.to_ascii_lowercase().contains(".mp4")
-            || href.contains("video");
-        let is_photo = effective_type == "chat.photo"
-            || effective_type == "chat.gif"
-            || (!href.is_empty() && !is_file && !is_video && (href.contains("zdn.vn") || !thumb.is_empty()));
+        let link = |key: &str| cv[key].as_str()
+            .map(str::trim).filter(|s| saved_message::allowed_url(s))
+            .unwrap_or_default().to_owned();
+        let href = link("href");
+        let title = cv["title"].as_str().and_then(saved_message::display_text).unwrap_or_default();
+        let desc = cv["description"].as_str().and_then(saved_message::display_text).unwrap_or_default();
+        let thumb = link("thumb");
+        let params_v = match cv.get("params") {
+            Some(Value::String(s)) => serde_json::from_str::<Value>(s).ok(),
+            Some(v @ Value::Object(_)) => Some(v.clone()),
+            _ => None,
+        };
+        // Older captures may lack orig_type. Only infer a type for those rows,
+        // never from a normal link preview's thumbnail.
+        let infer = matches!(effective_type, "" | "chat.undo" | "recall");
+        let is_file = matches!(effective_type, "share.file" | "chat.file")
+            || (infer && href.contains("dlfl.vn"));
+        let is_video = matches!(effective_type, "chat.video.msg" | "chat.video" | "chat.video.live.msg")
+            || (infer && (href.to_ascii_lowercase().contains(".mp4") || href.contains("video-stal")));
+        let is_photo = matches!(effective_type, "chat.photo" | "chat.gif" | "chat.doodle")
+            || (infer && !href.is_empty() && !is_file && !is_video
+                && (href.contains("zdn.vn") || !thumb.is_empty()));
 
         if is_file && !href.is_empty() {
             *file_url = href.clone();
@@ -4481,7 +4487,7 @@ fn extract_captured_payload(
                 *file_size = num_of(pv, "fileSize");
             }
         } else if is_video && (!href.is_empty() || !thumb.is_empty()) {
-            *media_is_video = true;
+            *media_is_video = !href.is_empty();
             *media_url = if !href.is_empty() { href.clone() } else { thumb.clone() };
             *media_thumb = thumb.clone();
         } else if is_photo && (!href.is_empty() || !thumb.is_empty()) {
@@ -4490,7 +4496,7 @@ fn extract_captured_payload(
                 .map(|pv| {
                     for k in ["hd", "hdUrl", "oriUrl", "rawUrl"] {
                         let u = str_of(pv, k);
-                        if !u.is_empty() {
+                        if saved_message::allowed_url(&u) {
                             return u;
                         }
                     }
@@ -4511,7 +4517,7 @@ fn extract_captured_payload(
             };
         }
 
-        if text.is_empty() || text == "Tin nhắn đã được thu hồi" {
+        if text.is_empty() {
             if !title.trim().is_empty() {
                 *text = title.trim().to_string();
             } else if !desc.trim().is_empty() {
@@ -4521,31 +4527,36 @@ fn extract_captured_payload(
     };
 
     if let Ok(cv) = serde_json::from_str::<Value>(content) {
-        let ot = str_of(&cv, "orig_text");
-        if !ot.trim().is_empty() && ot.trim() != "Tin nhắn đã được thu hồi" {
-            text = ot.trim().to_string();
+        if let Some(original) = cv["orig_text"].as_str().and_then(saved_message::display_text) {
+            text = original;
         }
         orig_type = str_of(&cv, "orig_type");
-        let orig_content = str_of(&cv, "orig_content");
-        if !orig_content.trim().is_empty() {
-            if let Ok(ocv) = serde_json::from_str::<Value>(&orig_content) {
-                let eff = if !orig_type.is_empty() {
-                    orig_type.as_str()
-                } else {
-                    msg_type
-                };
-                parse_inner(
-                    &ocv,
-                    eff,
-                    &mut text,
-                    &mut file_title,
-                    &mut file_url,
-                    &mut file_size,
-                    &mut media_url,
-                    &mut media_thumb,
-                    &mut media_is_video,
-                );
+        let original = match cv.get("orig_content") {
+            Some(Value::String(s)) => {
+                let parsed = parse_jsonish(s);
+                if text.is_empty() && matches!(orig_type.as_str(), "webchat" | "chat.text")
+                    && !parsed.is_object() && !parsed.is_array()
+                {
+                    text = saved_message::display_text(parsed.as_str().unwrap_or(s)).unwrap_or_default();
+                }
+                parsed
             }
+            Some(v @ Value::Object(_)) => v.clone(),
+            _ => Value::Null,
+        };
+        if original.is_object() {
+            let eff = if orig_type.is_empty() { msg_type } else { orig_type.as_str() };
+            parse_inner(
+                &original,
+                eff,
+                &mut text,
+                &mut file_title,
+                &mut file_url,
+                &mut file_size,
+                &mut media_url,
+                &mut media_thumb,
+                &mut media_is_video,
+            );
         }
         let eff_top = if !orig_type.is_empty() {
             orig_type.as_str()
@@ -4563,11 +4574,6 @@ fn extract_captured_payload(
             &mut media_thumb,
             &mut media_is_video,
         );
-    }
-
-    text = media_caption::clean_field(text);
-    if text == "Tin nhắn đã được thu hồi" {
-        text.clear();
     }
 
     (

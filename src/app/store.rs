@@ -1834,7 +1834,7 @@ impl AppStore {
 /// Kiểm tra một tin nhắn đến có nhắc tài khoản hiện tại hay không, chỉ theo mảng `mentions`
 /// chuẩn Zalo (`uid` của mình hoặc `"-1"` = `@All`). Không so theo tên vì nhiều người có thể trùng tên.
 pub fn message_mentions_me(m: &api::Message, my_uid: &str, is_group: bool) -> bool {
-    if m.mine || m.kind == "chat.undo" {
+    if m.mine || matches!(m.kind.as_str(), "chat.undo" | "recall") {
         return false;
     }
     let uid = my_uid.trim();

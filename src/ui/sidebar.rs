@@ -4816,7 +4816,7 @@ impl SidebarView {
                     t(lang, "Chưa có tin nhắn thu hồi", "No recalled messages"),
                     t(
                         lang,
-                        "Các tin nhắn đã thu hồi có lưu nội dung gốc từ capture sẽ tự động hiển thị tại đây. Bấm để mở thẳng hội thoại gốc.",
+                        "Tin nhắn đã thu hồi còn lưu trên thiết bị sẽ hiện ở đây. Bấm vào tin để mở cuộc trò chuyện.",
                         "Recalled messages with locally captured content appear here. Click any item to jump to its conversation.",
                     ),
                 )
@@ -5069,7 +5069,7 @@ impl SidebarView {
                         let ts = item_jump.ts;
                         let fb = MsgPreviewModalState {
                             title: if cur_sub == 0 {
-                                t(lang, "Tin nhắn đã thu hồi (capture)", "Recalled message (captured)")
+                                t(lang, "Tin nhắn đã thu hồi", "Recalled message")
                                     .to_string()
                             } else if item_jump.trashed {
                                 t(lang, "Tin trong Thùng rác", "Trashed message").to_string()
@@ -5160,9 +5160,9 @@ impl SidebarView {
                             )
                             .child(if cur_sub == 0 {
                                 pill_badge(
-                                    t(lang, "Thu hồi", "Recalled"),
-                                    hexa(0xf59e0b, 0.16),
-                                    hex(0xf59e0b),
+                                    t(lang, "Đã thu hồi", "Recalled"),
+                                    hexa(0xf05d67, 0.16),
+                                    pal.danger,
                                 )
                             } else if item.trashed {
                                 pill_badge(

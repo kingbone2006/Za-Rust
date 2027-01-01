@@ -1119,12 +1119,8 @@ fn saved_original(msg: &api::Message) -> api::Message {
         }
     }
     let caption = |value: &Value| {
-        let text = api::media_caption::clean(value.as_str()?.trim());
-        (!is_placeholder_text(&text)
-            && text != "Tin nhắn đã được thu hồi"
-            && !api::looks_like_raw_json(&text)
-            && !api::is_e2ee_ciphertext(&text))
-            .then(|| text.into_owned())
+        api::saved_message::display_text(value.as_str()?)
+            .filter(|text| !is_placeholder_text(text))
     };
     let mut text = ["orig_text", "text", "title"].iter()
         .find_map(|key| caption(&raw[*key])).unwrap_or_default();
@@ -1138,9 +1134,12 @@ fn saved_original(msg: &api::Message) -> api::Message {
         }))
     } else {
         if text.is_empty() {
-            if let Ok(inner) = serde_json::from_str::<Value>(&content) {
+            let inner = serde_json::from_str::<Value>(&content).unwrap_or_default();
+            if inner.is_object() {
                 text = ["text", "title", "description"].iter()
                     .find_map(|key| caption(&inner[*key])).unwrap_or_default();
+            } else if !inner.is_array() && matches!(kind, "webchat" | "chat.text") {
+                text = caption(&inner).or_else(|| caption(&raw["orig_content"])).unwrap_or_default();
             }
         }
         api::Message { text, id: msg.id.clone(), kind: kind.to_owned(), ..Default::default() }
@@ -1155,14 +1154,7 @@ fn saved_original(msg: &api::Message) -> api::Message {
     }
     if let Some(att) = original.attachment.as_mut() {
         for source in [&mut att.href, &mut att.thumb, &mut att.url] {
-            let allowed = reqwest::Url::parse(source.trim()).is_ok_and(|url| {
-                matches!(url.scheme(), "http" | "https")
-                    && url.username().is_empty()
-                    && url.password().is_none()
-                    && url.port().is_none()
-                    && url.host_str().is_some_and(zalo_core::qr::is_zalo_cookie_host)
-            });
-            if !allowed {
+            if !api::saved_message::allowed_url(source) {
                 source.clear();
             }
         }
@@ -8443,6 +8435,10 @@ mod tests {
         });
         let text = saved(serde_json::json!({"orig_text": "Chào bạn"}));
         assert_eq!(text.text, "Chào bạn");
+        for content in ["Xin chào", "123", "Hẹn bạn lúc 10 giờ"] {
+            let plain = saved(serde_json::json!({"orig_type": "webchat", "orig_content": content}));
+            assert_eq!(plain.text, content);
+        }
         let sticker = saved(serde_json::json!({
             "orig_type": "chat.sticker",
             "orig_content": {"sticker": {"id": 42, "catId": 9}}
@@ -8457,6 +8453,29 @@ mod tests {
         }));
         assert_eq!(api::photo_caption_of(&image), "Nhớ nhé");
         assert!(saved(serde_json::json!({})).text.is_empty());
+    }
+
+    #[test]
+    fn saved_original_roundtrips_live_media_without_synthetic_captions() {
+        let mut msg = api::Message {
+            kind: "chat.photo".into(),
+            id: "test-photo".into(),
+            attachment: Some(api::Attachment {
+                kind: "image".into(),
+                href: "https://photo-stal.zdn.vn/p.jpg".into(),
+                thumb: "https://photo-stal.zdn.vn/t.jpg".into(),
+                title: "content://media/external/images/media/6018".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        msg.raw = api::saved_message::snapshot_for_recall(&msg).unwrap();
+        msg.kind = "chat.undo".into();
+        msg.attachment = None;
+        let original = saved_original(&msg);
+        assert_eq!(original.id, "test-photo");
+        assert!(api::photo_caption_of(&original).is_empty());
+        assert_eq!(original.attachment.unwrap().href, "https://photo-stal.zdn.vn/p.jpg");
     }
 
     #[test]
