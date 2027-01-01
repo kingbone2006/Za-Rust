@@ -28,13 +28,13 @@ fast_image_resize = "6"
 jxl-oxide = "0.12.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rusqlite = { version = "0.32", features = ["bundled-sqlcipher"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher"] }
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
 futures-lite = "2"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
-rusqlite = { version = "0.32", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
