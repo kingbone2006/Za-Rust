@@ -6559,7 +6559,7 @@ impl SettingsModalView {
             RELEASE_NOTES,
             concat!("v", env!("CARGO_PKG_VERSION")),
             env!("CARGO_PKG_VERSION"),
-            "Za-Rust",
+            concat!("Za-Rust v", env!("CARGO_PKG_VERSION")),
             pal,
             lang,
         );

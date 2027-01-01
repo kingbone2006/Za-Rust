@@ -21,4 +21,4 @@ Từ bảng vị trí dòng Rust trong chương trình Windows, 7.991 cặp dòn
 | Không gian làm việc và giao diện | `src/system/workspace_extra.rs`, `src/ui/command_palette.rs`, `src/ui/wallpaper/autumn.rs` |
 | Giao diện riêng của bản cũ | `src/ui/settings/zbao_center.rs`, `src/ui/zbao_modals.rs` |
 
-Một đường dẫn trùng nhau chỉ cho biết các phiên bản có chung cấu trúc. Tên tệp, dòng và cột còn lại trong chương trình đã tối ưu không đủ để xác định nội dung hàm, mức tương đương tính năng hay phiên bản chính xác của bản cũ. Khi nâng cấp, so sánh từ tag gốc bằng `git diff v1.6.1...HEAD` và kiểm tra riêng các sửa đổi của Za-Rust.
+Một đường dẫn trùng nhau chỉ cho biết các phiên bản có chung cấu trúc. Tên tệp, dòng và cột còn lại trong chương trình đã tối ưu không đủ để xác định nội dung hàm, mức tương đương tính năng hay phiên bản chính xác của bản cũ. Khi nâng cấp, so sánh từ commit gốc bằng `git diff ba26f205bd2e418729338ab555f6b24e35356041...HEAD` và kiểm tra riêng các sửa đổi của Za-Rust.

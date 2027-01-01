@@ -1,4 +1,6 @@
-# Za-Rust
+# Za-Rust v1.6.2-rc.1
+
+Bản thử nghiệm cho Windows x64. Giải nén trọn gói `-windows-x64.zip` để chạy. Gói `-source.zip` dành cho người muốn tự biên dịch.
 
 ## Trò chuyện
 
@@ -6,6 +8,7 @@
 - **Tệp hết hạn** có thông báo ngay tại vị trí ảnh hoặc video và gợi ý nhờ người gửi gửi lại.
 - **Tin nhắn đã thu hồi** có nhãn đỏ. Nội dung đã có trên thiết bị xuất hiện ngay bên dưới nếu còn lưu và chưa bị ẩn.
 - **Chú thích** ẩn đường dẫn nội bộ của Android và giữ lại lời nhắn đi kèm.
+- **Khi đổi tài khoản**, tác vụ tải ảnh cũ không còn ghi kết quả vào bộ nhớ đệm của phiên mới.
 
 ## Windows
 
