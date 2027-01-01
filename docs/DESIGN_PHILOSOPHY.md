@@ -1,6 +1,6 @@
 # Triết lý Thiết kế UI/UX & Nguyên tắc Đóng góp Giao diện
 
-Tài liệu này mô tả triết lý giao diện và các chuẩn mực tương tác của **Zalux (`zalux-r`)**. Mọi lập trình viên và AI coding agent khi thiết kế hoặc chỉnh sửa `src/ui/` cần tuân thủ các nguyên tắc này để ứng dụng giữ được sự tinh gọn, nhất quán và mượt mà trên cả **Linux · Windows · macOS**.
+Tài liệu này mô tả triết lý giao diện và các chuẩn mực tương tác của **Za-Rust (`za-rust`)**. Mọi lập trình viên và AI coding agent khi thiết kế hoặc chỉnh sửa `src/ui/` cần tuân thủ các nguyên tắc này để ứng dụng giữ được sự tinh gọn, nhất quán và mượt mà trên cả **Linux · Windows · macOS**.
 
 ---
 
@@ -16,7 +16,7 @@ Tài liệu này mô tả triết lý giao diện và các chuẩn mực tương
 
 ## 2. Bố cục Settings gọn — Chống "FOMO" & Đúng thứ bậc ưu tiên
 
-Khi Zalux mở rộng nhiều mảng tính năng mới, **không để Settings phình dài buộc người dùng phải kéo cuộn xuống liên tục**:
+Khi Za-Rust mở rộng nhiều mảng tính năng mới, **không để Settings phình dài buộc người dùng phải kéo cuộn xuống liên tục**:
 
 - **Đặt đúng thứ bậc ưu tiên:** Các thiết lập cốt lõi, dùng thường xuyên (Ngôn ngữ, Giao diện…) đứng ở vị trí tự nhiên phía trên. Những thiết lập cấu hình một lần hoặc ít chạm (như *Thu phóng giao diện*, *mô hình OCR*, *cấu hình AI Agent*) **không được chèn lên đầu** tab `Chung`.
 - **Giữ nhãn tab ngắn gọn, đồng nhất:** Các tab Settings dùng tên ngắn gọn, đều nhau (không nhồi thêm chữ phụ kiểu `Riêng tư · PIN` làm mất cân đối và phá nhịp thị giác).
@@ -26,7 +26,7 @@ Khi Zalux mở rộng nhiều mảng tính năng mới, **không để Settings 
 
 ## 3. Chọn đúng Control cho đúng loại dữ liệu
 
-Mọi tuỳ chỉnh cần dùng đúng thành phần tương tác chuẩn của Zalux, tránh tự chế control thô:
+Mọi tuỳ chỉnh cần dùng đúng thành phần tương tác chuẩn của Za-Rust, tránh tự chế control thô:
 
 | Loại dữ liệu / Thiết lập | Control chuẩn | Tránh dùng |
 |---|---|---|

@@ -1,18 +1,18 @@
 name: Báo lỗi (Bug Report)
-description: Báo cáo lỗi chức năng, giao diện, đồng bộ, gọi điện hoặc gõ tiếng Việt trên Zalux
+description: Báo cáo lỗi chức năng, giao diện, đồng bộ, gọi điện hoặc gõ tiếng Việt trên Za-Rust
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Cảm ơn bạn đã báo lỗi giúp Zalux ổn định hơn!
+        Cảm ơn bạn đã báo lỗi giúp Za-Rust ổn định hơn!
         Vui lòng mô tả **1 lỗi cho mỗi issue** và che thông tin cá nhân/nhạy cảm trước khi đính kèm ảnh hoặc log.
 
   - type: input
     id: version
     attributes:
-      label: Phiên bản Zalux
+      label: Phiên bản Za-Rust
       description: Xem trong Cài đặt → Hệ thống (hoặc commit hash nếu tự build)
       placeholder: "Ví dụ: v1.2.1"
     validations:
@@ -38,11 +38,7 @@ body:
     attributes:
       label: Cách cài đặt
       options:
-        - AppImage (Linux)
-        - Gói .deb (Linux)
-        - Setup.exe (Windows)
-        - Portable .zip (Windows)
-        - File .dmg (macOS)
+        - ZIP chạy trực tiếp (Windows)
         - Tự build từ mã nguồn
     validations:
       required: true

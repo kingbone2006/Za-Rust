@@ -1,76 +1,51 @@
-# Cross-Platform Build & Packaging Guide (Zalux Rush — GPUI)
+# Đóng gói Za-Rust
 
-Zalux (`zalux-r`) uses **GPUI** (`gpui-pre` + `gpui-component`) with pure Rust native GPU rendering across **Linux** (Wayland/X11 + Vulkan), **Windows** (Win32 + DirectX), and **macOS** (AppKit + Metal), sharing `crates/zalo-core`, `crates/zalo-app`, and `crates/zalo-media` with zero WebView or GTK dependencies.
+## Kiểm tra gói tải về
 
-## Platform Architecture Summary
+Tải ZIP và `SHA256SUMS.txt` từ cùng một [bản phát hành](https://github.com/kingbone2006/Za-Rust/releases). Trong PowerShell, chạy lệnh sau tại thư mục tải về. Thay tên tệp bằng phiên bản thực tế.
 
-| Subsystem | Linux | Windows | macOS |
-| :--- | :--- | :--- | :--- |
-| UI Engine | GPUI (Wayland / X11 + Vulkan) | GPUI (Win32 + DirectX, `windows_subsystem = "windows"`) | GPUI (AppKit + Metal) |
-| System Tray | `ksni` (pure DBus StatusNotifierItem + 32px pixel badge) | Pure Win32 `Shell_NotifyIconW` (`windows-sys` + 32px DIB pixel badge) | App window lifecycle (`NSStatusItem` optional) |
-| Autostart | `~/.config/autostart/zalux-r.desktop` | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | `~/Library/LaunchAgents/io.zalux.ZaluxR.plist` |
-| Keyring | `sync-secret-service` (D-Bus) | `windows-native` (Credential Manager) | `apple-native` (Keychain) |
-| Data Dir | `$XDG_DATA_HOME/me.zalo.lite.unofficial` | `%APPDATA%\me.zalo.lite.unofficial` | `~/Library/Application Support/me.zalo.lite.unofficial` |
-| Camera Capture | `ffmpeg -f v4l2` (auto IR filter via sysfs/v4l2) | `ffmpeg -f dshow` (auto IR filter + UVC resolution scaling) | `ffmpeg -f avfoundation` |
-| Screen Share | `xdg-desktop-portal` ScreenCast (PipeWire/GStreamer) + `x11grab` fallback | `ffmpeg -f gdigrab -i desktop` | `ffmpeg -f avfoundation` (`Capture screen 0`) |
-| Sound Playback | `gst-play-1.0` / `pw-play` / `paplay` / `aplay` | `ffplay` (`CREATE_NO_WINDOW`) | `afplay` |
-| Auto-Updater | Atomic `rename()` on `.AppImage` / portable binary | Atomic `.old` swap + `.zip` extraction (`CREATE_NO_WINDOW`) | `.app.tar.gz` bundle swap + `open -n` |
-
----
-
-## Local Builds
-
-### Linux (`.rpm`, `.deb`, `.AppImage`)
-
-#### Fedora / RHEL (`.rpm`)
-```bash
-sudo dnf install -y vulkan-loader-devel wayland-devel libxkbcommon-devel \
-  libxkbcommon-x11-devel libxcb-devel fontconfig-devel alsa-lib-devel opus-devel rpm-build
-./scripts/package-linux.sh rpm
-```
-Note: `build.rs` automatically resolves `/usr/lib64/libxkbcommon-x11.so.0` into `OUT_DIR` if `libxkbcommon-x11-devel` is not installed.
-
-#### Debian / Ubuntu (`.deb`)
-```bash
-sudo apt install -y libvulkan-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-  libxcb1-dev libfontconfig1-dev libasound2-dev libopus-dev pkg-config dpkg-dev
-./scripts/package-linux.sh deb
+```powershell
+$file = Get-Item -LiteralPath '.\Za-Rust-1.6.2-rc.1-windows-x64.zip'
+$hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+if ((Get-Content -LiteralPath '.\SHA256SUMS.txt') -cnotcontains "$hash  $($file.Name)") {
+    throw 'Mã SHA-256 không khớp hoặc thiếu tên tệp. Dừng giải nén.'
+}
 ```
 
-#### Universal Linux (`.AppImage`)
-```bash
-./scripts/package-linux.sh appimage
+SHA-256 giúp đối chiếu nội dung với danh sách công bố. Bản thử nghiệm chưa có chữ ký Authenticode. Chỉ tải từ kho dự án mà bạn tin cậy.
+
+## Tạo gói mã nguồn
+
+Dùng Python 3.11 trở lên và Git trong một bản clone sạch. Kiểm tra đã commit đầy đủ mã nguồn trước khi đóng gói. Lệnh dưới đây tạo ZIP từ commit hiện tại, kiểm tra danh sách tệp, rồi ghi kết quả vào `dist`.
+
+```powershell
+python -m unittest discover -s scripts -p 'test_*.py'
+python scripts/package_release.py
 ```
 
-### Windows (`x86_64-pc-windows-msvc`)
-1. Install **Visual Studio Build Tools** (Desktop development with C++), **CMake** (for `opus-sys`), **Strawberry Perl** + **NASM** (for `bundled-sqlcipher-vendored-openssl`), and **Inno Setup 6** (for `Zalux-Setup-x64.exe`).
-2. Install `ffmpeg` (`winget install Gyan.FFmpeg`) at runtime if using video calls / screen sharing.
-3. Build (`build.rs` embeds `assets/zalux.ico` into `zalux-r.exe` automatically via `embed-resource`):
-   ```powershell
-   cargo build --release --bin zalux-r
-   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "packaging\windows\zalux.iss"
-   ```
-   CI produces **both** `Zalux-Setup-x64.exe` (user-level install into `%LOCALAPPDATA%\Programs\Zalux` with Start Menu/Desktop shortcuts & Uninstaller — zero UAC) **and** `zalux-r-windows-x64.zip` (Portable + Auto-Updater payload).
+Gói chỉ chứa các tệp Git quản lý. Công cụ từ chối nhiều loại tệp nhạy cảm, tệp thực thi, dữ liệu phục dựng và thư mục build. Vẫn phải kiểm tra nội dung thay đổi trước khi commit.
 
-### macOS (`aarch64-apple-darwin` / `x86_64-apple-darwin`)
-1. Install Xcode Command Line Tools and `brew install opus pkg-config`.
-2. Build:
-   ```bash
-   cargo build --release --bin zalux-r
-   ```
-   *(CI automatically converts `assets/zalux.png` into a Retina `Zalux.icns`, bundles `libopus.dylib` into `Zalux.app/Contents/Frameworks/`, ad-hoc signs the bundle, and produces both `Zalux-macos-<arch>.dmg` with an `/Applications` drag-and-drop shortcut and `Zalux-macos-<arch>.app.tar.gz` for in-app Auto-Updates).*
+## Gói chạy trực tiếp trên Windows x64
 
----
+Biên dịch theo [README](../README.md#biên-dịch-từ-mã-nguồn). Tải đúng bản FFmpeg đã cố định trong [script đóng gói](../scripts/package_release.py). Ví dụ dưới đây dùng PowerShell.
 
-## GitHub Actions CI & Auto-Updater Signing
+```powershell
+$url = python -c "from scripts.package_release import FFMPEG_URL; print(FFMPEG_URL)"
+$archive = Join-Path $env:TEMP 'ffmpeg-za-rust.zip'
+Invoke-WebRequest -Uri $url -OutFile $archive
+python scripts/package_release.py --ffmpeg $archive
+```
 
-1. Generate your Ed25519 signing keypair once:
-   ```bash
-   python3 scripts/gen-updater-keys.py
-   ```
-2. Add `UPDATER_SIGNING_KEY` and `UPDATER_PUBLIC_KEY` under **GitHub → Settings → Secrets and variables → Actions**.
-3. **Testing while the repository is still Private:**
-   - Go to **Actions → Cross-Platform Release → Run workflow**.
-   - Toggle only the targets you want to test (by default `Linux (.deb + .AppImage)` and `Windows (x64 .zip)` are checked while `macOS` 10×-quota runners are unchecked to conserve private Actions minutes).
-   - Optionally fill `draft_release_tag` (e.g. `v1.0.1-rc1`) to test generating a Draft GitHub Release + `latest.json` + `SHA256SUMS.txt`.
-4. **Official Release:** Push a `v*` tag (e.g. `git tag v1.1.0 && git push origin v1.1.0`) to build all platforms and publish the signed release automatically.
+Script kiểm tra kiến trúc PE x64 và mã SHA-256 của gói FFmpeg trước khi lấy `ffmpeg.exe`, `ffprobe.exe` cùng giấy phép. Gói ZIP có thư mục `ui/assets` chứa emoji, tài liệu về nguồn gốc, thông báo giấy phép và `Za-Rust.exe`. Bản tự build nên chạy kiểm thử với cả thư mục đã giải nén để phát hiện tài nguyên bị thiếu.
+
+## Nhánh và bản phát hành thử
+
+- Tạo nhánh `feature/...` hoặc `fix/...` cho từng thay đổi. Gộp các commit đã rà soát vào `main`.
+- Tạo nhánh `release/<phiên bản>`, đồng bộ `Cargo.toml`, `Cargo.lock` và cập nhật `CHANGELOG.md`. Nội dung changelog được biên dịch vào cửa sổ Hệ thống.
+- Chạy kiểm thử, tạo tag có chú thích theo mẫu `v1.6.2-rc.1` trên commit phát hành và chỉ đẩy tag cần phát hành. Không dùng `git push --tags` vì bản clone có thể chứa tag của dự án gốc.
+- [Workflow phát hành](../.github/workflows/release.yml) kiểm tra phiên bản, biên dịch và kiểm thử trên Windows. Tag dạng `v*-rc.*` tại kho Za-Rust sẽ tạo GitHub Pre-release cùng ZIP mã nguồn, ZIP Windows và `SHA256SUMS.txt` khi các bước đều đạt.
+- Chạy thủ công bằng **Run workflow** chỉ tạo gói trong Actions để kiểm tra. Quy trình hiện không tạo bộ cài, không đánh dấu bản thử nghiệm là Latest và không xuất dữ liệu cho trình tự cập nhật.
+
+## Nền tảng khác
+
+[CI](../.github/workflows/ci.yml) còn kiểm tra Linux và macOS. Trên Linux, cài thư viện hệ thống theo bước `Install Linux build deps` rồi chạy `cargo build --release --locked --bin za-rust`. Trên macOS cần Xcode Command Line Tools và CMake. Dùng FFmpeg hệ thống khi thử các tính năng video. Quy trình phát hành thử hiện chỉ phân phối tệp chạy cho Windows x64.

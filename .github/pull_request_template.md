@@ -14,10 +14,10 @@
 
 ## Kiểm tra bắt buộc trước khi gửi PR
 - [ ] **1 PR = 1 vấn đề độc lập** (không gộp nhiều tính năng/lỗi không liên quan), commit dùng Conventional Commits (`fix(...)`, `feat(...)`).
-- [ ] Đã đọc [CONTRIBUTING.md](https://github.com/todo-laterx/zalux-r/blob/main/CONTRIBUTING.md), [AGENTS.md](https://github.com/todo-laterx/zalux-r/blob/main/AGENTS.md) và [docs/DESIGN_PHILOSOPHY.md](https://github.com/todo-laterx/zalux-r/blob/main/docs/DESIGN_PHILOSOPHY.md) (tính năng mới / đổi UI lớn đã thảo luận trước trên Issue).
+- [ ] Đã đọc [CONTRIBUTING.md](https://github.com/kingbone2006/Za-Rust/blob/main/CONTRIBUTING.md), [AGENTS.md](https://github.com/kingbone2006/Za-Rust/blob/main/AGENTS.md) và [docs/DESIGN_PHILOSOPHY.md](https://github.com/kingbone2006/Za-Rust/blob/main/docs/DESIGN_PHILOSOPHY.md) (tính năng mới / đổi UI lớn đã thảo luận trước trên Issue).
 - [ ] **An toàn & kiến trúc:** Không chặn luồng UI GPUI, không lưu secret/cookie/mật khẩu dạng rõ xuống đĩa, tách `#[cfg(target_os = "...")]` cho code đặc thù OS, tuân thủ chính sách Privacy & Anti-Abuse.
 - [ ] **Đã tự kiểm chứng thực tế** luồng chạy thật (không chỉ dựa vào mã do AI sinh) và chạy xanh toàn bộ lệnh sau:
-  - `cargo check`
-  - `cargo test`
-  - `cargo test -p zalo-app`
-  - `cargo clippy --bin zalux-r -- -D clippy::correctness -D clippy::let_underscore_future`
+  - `cargo check --locked`
+  - `cargo test --locked`
+  - `cargo test --locked -p zalo-app`
+  - `cargo clippy --locked --bin za-rust -- -D clippy::correctness -D clippy::let_underscore_future`

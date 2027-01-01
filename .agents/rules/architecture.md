@@ -1,5 +1,5 @@
 ---
-description: Core architecture, GPUI UI-thread isolation, RAM/media discipline, and cross-platform boundaries for zalux-r.
+description: Core architecture, GPUI UI-thread isolation, RAM/media discipline, and cross-platform boundaries for za-rust.
 ---
 
 # Architecture & Cross-Platform Rules
@@ -10,7 +10,7 @@ description: Core architecture, GPUI UI-thread isolation, RAM/media discipline, 
 - Backend crates (`crates/zalo-core`, `crates/zalo-app`, `crates/zalo-media`) are vendored inside the workspace; never introduce external relative paths outside this repo.
 
 ## 2. Main UI Thread Isolation
-- Never run blocking SQLite queries, network requests, file downloads, Argon2id hashing, image/video decoding, or update staging on the GPUI UI thread.
+- Never run blocking SQLite queries, network requests, file downloads, Argon2id hashing, image/video decoding, on the GPUI UI thread.
 - Offload all I/O and heavy work via `crate::app::spawn_bg` (Tokio), then marshal state updates back to `Entity<AppStore>` and call `cx.notify()`.
 - Guard post-await `AppStore` and SQLite writes with `session_gen` / `owner_uid` so account switching or logout never corrupts the active session.
 
