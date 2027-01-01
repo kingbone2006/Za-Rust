@@ -33,7 +33,7 @@ use crate::ui::common::{
     day_of, fmt_time, render_async_img, render_avatar, render_inline_preview_text,
 };
 
-use crate::api;
+use crate::api::{self, is_media_probe_expired_error as is_expired_media_error};
 use crate::app::{
     AppEvent, AppStore, SideCtxMenu, SideCtxTarget, SideMediaKind, chat_actions, media_cache,
     ocr_actions, spawn_bg,
@@ -1326,20 +1326,6 @@ fn compute_related_sig(s: &AppStore, tid: &str) -> String {
         }
     }
     sig
-}
-
-/// Lỗi video thuộc nhóm hết hạn trên máy chủ (không có nút tải lại vô ích).
-pub(crate) fn is_expired_media_error(err: &str) -> bool {
-    // `to_lowercase()` (Unicode) để bắt cả `"VIDEO ĐÃ HẾT HẠN"` viết HOA.
-    let low = err.to_lowercase();
-    low.contains("media_expired")
-        || low.contains("video đã hết hạn")
-        || low.contains("video expired")
-        || low.starts_with("expired: photo")
-        || low.contains("không còn trên máy chủ")
-        || low.split_once("http ").is_some_and(|(_, code)| {
-            matches!(code.split(|ch: char| !ch.is_ascii_digit()).next(), Some("404" | "410"))
-        })
 }
 
 fn lb_tool_btn(

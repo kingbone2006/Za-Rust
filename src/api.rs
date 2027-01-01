@@ -4782,14 +4782,23 @@ pub async fn export_media_to_path_capped(
     Ok(path.to_string_lossy().to_string())
 }
 
-/// Lỗi probe thuộc nhóm hết hạn trên máy chủ (M12): nhận diện mã
-/// `media_expired` và diễn đạt hết hạn/expired kể cả viết HOA tiếng Việt.
-fn is_media_probe_expired_error(e: &str) -> bool {
-    let low = e.to_lowercase();
-    e == "media_expired"
-        || low.contains("media_expired")
-        || low.contains("hết hạn")
-        || low.contains("expired")
+/// Chỉ kết luận mất tệp từ mã HTTP hoặc thông báo cụ thể về media.
+/// Phiên đăng nhập, chữ ký và token hết hạn vẫn có thể thử lại.
+pub(crate) fn is_media_probe_expired_error(error: &str) -> bool {
+    let low = error.trim().to_lowercase();
+    low.contains("media_expired")
+        || low == "đã hết hạn"
+        || ["ảnh đã hết hạn", "video đã hết hạn", "tệp đã hết hạn"]
+            .iter()
+            .any(|prefix| low.starts_with(prefix))
+        || low.contains("không còn trên máy chủ zalo")
+        || low.contains("no longer on zalo")
+        || low.starts_with("expired: photo")
+        || low.contains("file expired on server")
+        || low.starts_with("video expired")
+        || low.split_once("http ").is_some_and(|(_, code)| {
+            matches!(code.split(|ch: char| !ch.is_ascii_digit()).next(), Some("404" | "410"))
+        })
 }
 
 fn empty_media_url_message(lang: crate::i18n::Lang) -> &'static str {
@@ -12075,6 +12084,21 @@ mod tests {
         assert!(!is_media_probe_expired_error("http_error"));
         assert!(!is_media_probe_expired_error("HTTP 502 Bad Gateway"));
         assert!(!is_media_probe_expired_error("connection reset by peer"));
+        for retryable in [
+            "phiên đăng nhập đã hết hạn",
+            "token expired",
+            "signed link expired",
+            "chữ ký ảnh đã hết hạn",
+            "liên kết video đã hết hạn",
+            "liên kết có thể đã hết hạn",
+            "HTTP 403",
+            "HTTP 429",
+            "HTTP 503",
+        ] {
+            assert!(!is_media_probe_expired_error(retryable), "{retryable}");
+        }
+        assert!(is_media_probe_expired_error(media_probe_expired_message(Lang::Vi)));
+        assert!(is_media_probe_expired_error(media_probe_expired_message(Lang::En)));
         assert_eq!(
             media_probe_expired_message(Lang::Vi),
             "Tệp không còn trên máy chủ Zalo (đã hết hạn hoặc bị xoá), không thể tải về"
