@@ -33,6 +33,7 @@ use crate::ui::common::{
 };
 use crate::ui::icons::{IconKind, icon};
 use crate::ui::media as m;
+use crate::ui::media_frame::{self, Placeholder};
 use crate::ui::reaction::{render_heart_bursts, render_reaction_pills};
 use crate::ui::rich::{extract_first_url, render_link_preview_card, render_rich_card};
 use crate::ui::rows::Row;
@@ -3825,7 +3826,8 @@ fn render_media_bubble(
     } else {
         960
     };
-    let loaded_img = if width_hint == compact {
+    let click_item = LightboxItem::media(full_url.clone(), thumb_url.clone(), is_video);
+    let cached = if width_hint == compact {
         if let Some(preview) = crate::app::media_cache::get_cached(&thumb_url, compact, rot) {
             let sz = preview.size(0);
             if preview.frame_count() == 1
@@ -3845,21 +3847,25 @@ fn render_media_bubble(
         } else {
             // Nếu tier lớn còn nóng (vd vừa giảm DPI/zoom, hoặc metadata sai),
             // dùng ngay, không giải mã thêm bản nhỏ chỉ để thay một cache hit.
-            crate::app::media_cache::get_cached(&thumb_url, 960, rot).or_else(|| {
-                crate::ui::common::request_image_for_store(store, &thumb_url, compact, rot, cx)
-            })
+            crate::app::media_cache::get_cached(&thumb_url, 960, rot)
         }
     } else {
-        let loaded = crate::ui::common::request_image_for_store(store, &thumb_url, width_hint, rot, cx);
-        if compact_eligible && loaded.is_none() {
-            // Tier 960 vẫn được yêu cầu; giữ ảnh cũ đến khi bản đủ nét sẵn sàng.
-            crate::app::media_cache::get_cached(&thumb_url, compact, rot)
+        None
+    };
+    let loaded_img = if let Some(preview) = cached {
+        Ok(preview)
+    } else {
+        let frame = media_frame::request(store, &click_item, media_frame::Size::Width(width_hint), rot, cx);
+        if compact_eligible && width_hint != compact && frame.is_err() {
+            crate::app::media_cache::get_cached(&thumb_url, compact, rot).map_or(frame, Ok)
         } else {
-            loaded
+            frame
         }
     };
+    let state = loaded_img.as_ref().err().copied();
     let natural_dims = loaded_img
         .as_ref()
+        .ok()
         .map(|im| {
             let sz = im.size(0);
             (sz.width.0.max(1) as u32, sz.height.0.max(1) as u32)
@@ -3874,107 +3880,69 @@ fn render_media_bubble(
     let (w, h) = compute_media_box(natural_dims, rot, has_caption, bubble_max_w);
     let seed = hash_u64(&format!("{}-{}", msg.id, full_url));
     let st = store.clone();
-    let click_item = LightboxItem::media(full_url.clone(), thumb_url.clone(), is_video);
 
     // Áp bo góc trực tiếp lên texture `img` (GPUI `overflow_hidden` chỉ cắt khung chữ nhật):
     // ảnh lẻ không caption bo đủ 4 góc 13px; ảnh có caption bên dưới bo 2 góc trên 13px ăn khớp viền bong bóng 14px.
     let r_top = px(13.0);
     let r_bot = if has_caption { px(0.0) } else { px(13.0) };
 
-    // HIGH-10: video hết hạn (chưa tải được ảnh + CDN đã đánh dấu hết hạn)
-    // không vẽ nút Play tròn đục che icon đồng hồ/nhãn "Video đã hết hạn".
-    let is_expired_media = loaded_img.is_none()
-        && (crate::app::media_cache::is_expired(&thumb_url)
-            || crate::app::media_cache::is_expired(&full_url));
-    let img_body: AnyElement = if let Some(arc_img) = loaded_img {
-        if is_gif && !is_video && arc_img.frame_count() > 1 {
-            chat_gif::ChatGif {
-                image: arc_img,
-                corners: gpui::Corners {
-                    top_left: r_top,
-                    top_right: r_top,
-                    bottom_left: r_bot,
-                    bottom_right: r_bot,
-                },
-            }
-            .into_any_element()
-        } else if is_doodle {
-            // Hình vẽ tay (PNG nền trong suốt): lót nền giấy trắng + Contain để nét vẽ đen
-            // luôn rõ nét ở Dark mode và không bị cắt mất mép nét vẽ.
-            div()
-                .w(px(w))
-                .h(px(h))
-                .p(px(6.0))
-                .rounded_tl(r_top)
-                .rounded_tr(r_top)
-                .rounded_bl(r_bot)
-                .rounded_br(r_bot)
-                .bg(hex(0xffffff))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    img(ImageSource::Render(arc_img))
-                        .w_full()
-                        .h_full()
-                        .object_fit(ObjectFit::Contain),
-                )
+    let img_body = match loaded_img {
+        Ok(arc_img) => {
+            if is_gif && !is_video && arc_img.frame_count() > 1 {
+                chat_gif::ChatGif {
+                    image: arc_img,
+                    corners: gpui::Corners {
+                        top_left: r_top,
+                        top_right: r_top,
+                        bottom_left: r_bot,
+                        bottom_right: r_bot,
+                    },
+                }
                 .into_any_element()
-        } else {
-            img(ImageSource::Render(arc_img))
-                .w(px(w))
-                .h(px(h))
-                .rounded_tl(r_top)
-                .rounded_tr(r_top)
-                .rounded_bl(r_bot)
-                .rounded_br(r_bot)
-                .object_fit(ObjectFit::Cover)
-                .into_any_element()
-        }
-    } else if crate::app::media_cache::is_expired(&thumb_url)
-        || crate::app::media_cache::is_expired(&full_url)
-    {
-        div()
-            .w(px(w))
-            .h(px(h))
-            .rounded_tl(r_top)
-            .rounded_tr(r_top)
-            .rounded_bl(r_bot)
-            .rounded_br(r_bot)
-            .bg(if is_doodle { hex(0xf8fafc) } else { pal.surface2 })
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(6.0))
-            .px(px(10.0))
-            .child(icon(IconKind::Clock, 22.0, pal.muted))
-            .child(
+            } else if is_doodle {
+                // Hình vẽ tay (PNG nền trong suốt): lót nền giấy trắng + Contain để nét vẽ đen
+                // luôn rõ nét ở Dark mode và không bị cắt mất mép nét vẽ.
                 div()
-                    .text_size(px(11.5))
-                    .text_color(pal.muted)
-                    .text_center()
-                    .child(if is_video {
-                        t(lang, "Video đã hết hạn", "Video expired")
-                    } else {
-                        t(lang, "Ảnh đã hết hạn", "Photo expired")
-                    }),
-            )
-            .into_any_element()
-    } else {
-        div()
+                    .w(px(w))
+                    .h(px(h))
+                    .p(px(6.0))
+                    .rounded_tl(r_top)
+                    .rounded_tr(r_top)
+                    .rounded_bl(r_bot)
+                    .rounded_br(r_bot)
+                    .bg(hex(0xffffff))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        img(ImageSource::Render(arc_img))
+                            .w_full()
+                            .h_full()
+                            .object_fit(ObjectFit::Contain),
+                    )
+                    .into_any_element()
+            } else {
+                img(ImageSource::Render(arc_img))
+                    .w(px(w))
+                    .h(px(h))
+                    .rounded_tl(r_top)
+                    .rounded_tr(r_top)
+                    .rounded_bl(r_bot)
+                    .rounded_br(r_bot)
+                    .object_fit(ObjectFit::Cover)
+                    .into_any_element()
+            }
+        }
+        Err(status) => div()
             .w(px(w))
             .h(px(h))
             .rounded_tl(r_top)
             .rounded_tr(r_top)
             .rounded_bl(r_bot)
             .rounded_br(r_bot)
-            .bg(if is_doodle { hex(0xf8fafc) } else { pal.surface2 })
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(icon(IconKind::Image, 24.0, pal.faint))
-            .into_any_element()
+            .bg(pal.surface2)
+            .child(media_frame::placeholder(status, is_video, w, h, pal, lang))
+            .into_any_element(),
     };
 
     let mut stage = div()
@@ -3991,14 +3959,12 @@ fn render_media_bubble(
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
-            chat_actions::open_media_lightbox(st.clone(), click_item.clone(), cx);
+            media_frame::open_or_retry(&st, &click_item, state == Some(Placeholder::Failed), cx);
         })
         .child(img_body);
 
     if is_video {
-        // HIGH-10: chỉ vẽ lớp tối + nút Play tròn khi video chưa hết hạn;
-        // thẻ "VIDEO" góc trái vẫn giữ để nhận diện loại media.
-        if !is_expired_media {
+        if matches!(state, None | Some(Placeholder::NoPoster)) {
             stage = stage.child(
                 div()
                     .absolute()
@@ -4274,54 +4240,30 @@ fn render_photo_album(
                 f32::from(px(row_h)) * window.scale_factor(),
                 count,
             );
-            let is_expired_tile = crate::app::media_cache::is_expired(&thumb)
-                || crate::app::media_cache::is_expired(&full);
-            let tile_img: AnyElement = if let Some(arc_img) =
-                crate::ui::common::request_album_thumb_for_store(store, &thumb, thumb_size, rot, cx)
-            {
-                img(ImageSource::Render(arc_img))
+            let frame = media_frame::request(
+                store,
+                &item,
+                media_frame::Size::Album(thumb_size),
+                rot,
+                cx,
+            );
+            let state = frame.as_ref().err().copied();
+            let tile_img = match frame {
+                Ok(image) => img(ImageSource::Render(image))
                     .w(px(tile_w))
                     .h(px(row_h))
                     .rounded_tl(r_tl)
                     .rounded_tr(r_tr)
                     .object_fit(ObjectFit::Cover)
-                    .into_any_element()
-            } else if crate::app::media_cache::is_expired(&thumb)
-                || crate::app::media_cache::is_expired(&full)
-            {
-                div()
+                    .into_any_element(),
+                Err(status) => div()
                     .w(px(tile_w))
                     .h(px(row_h))
                     .rounded_tl(r_tl)
                     .rounded_tr(r_tr)
                     .bg(pal.surface2)
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(4.0))
-                    .px(px(6.0))
-                    .child(icon(IconKind::Clock, 18.0, pal.muted))
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(pal.muted)
-                            .text_center()
-                            .child(t(lang, "Đã hết hạn", "Expired")),
-                    )
-                    .into_any_element()
-            } else {
-                div()
-                    .w(px(tile_w))
-                    .h(px(row_h))
-                    .rounded_tl(r_tl)
-                    .rounded_tr(r_tr)
-                    .bg(pal.surface2)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon(IconKind::Image, 20.0, pal.faint))
-                    .into_any_element()
+                    .child(media_frame::placeholder(status, is_video, tile_w, row_h, pal, lang))
+                    .into_any_element(),
             };
 
             let tile_idx = *tile_idx;
@@ -4343,11 +4285,11 @@ fn render_photo_album(
                 })
                 .on_click(move |_, _, cx| {
                     cx.stop_propagation();
-                    chat_actions::open_media_lightbox(st.clone(), item.clone(), cx);
+                    media_frame::open_or_retry(&st, &item, state == Some(Placeholder::Failed), cx);
                 })
                 .child(tile_img);
 
-            if is_video && !is_expired_tile {
+            if is_video && matches!(state, None | Some(Placeholder::NoPoster)) {
                 tile = tile.child(
                     div()
                         .absolute()

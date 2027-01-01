@@ -34,6 +34,7 @@ use crate::ui::common::{
 };
 use crate::ui::icons::{IconKind, icon};
 use crate::ui::media as m;
+use crate::ui::media_frame::{self, Placeholder};
 use crate::ui::profile;
 use crate::ui::theme::{Palette, hex, hexa, palette};
 
@@ -818,12 +819,8 @@ impl InfoPanelView {
                 let idx = row_i * cols + ci;
                 let hint = photo_hint(&p.kind);
                 let ms = m::media_src(hint, &p.thumb, &p.url, &p.href);
-                let preview = if ms.preview.is_empty() {
-                    ms.full.clone()
-                } else {
-                    ms.preview.clone()
-                };
                 let is_vid = is_video_media(&p.kind, &p.url, &p.href, ms.video);
+                let preview = if is_vid { ms.poster } else { ms.preview };
                 let mut clicked = LightboxItem::media(ms.full.clone(), preview.clone(), is_vid);
                 clicked.msg_id = p.msg_id.clone();
                 clicked.cli_id = p.cli_id.clone();
@@ -835,10 +832,14 @@ impl InfoPanelView {
                 let ctx_mid = p.msg_id.clone();
                 let ctx_cid = p.cli_id.clone();
                 let ctx_ts = p.ts;
-                // HIGH-10: không vẽ nút Play lên video đã hết hạn.
-                let is_expired_vid = is_vid
-                    && (crate::app::media_cache::is_expired(&preview)
-                        || crate::app::media_cache::is_expired(&ctx_url));
+                let frame = media_frame::request(
+                    &self.store,
+                    &clicked,
+                    media_frame::Size::Width(256),
+                    0,
+                    cx,
+                );
+                let state = frame.as_ref().err().copied();
 
                 let mut cell = div()
                     .id(SharedString::from(format!("info-ph-{idx}")))
@@ -886,21 +887,24 @@ impl InfoPanelView {
                     })
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
-                        chat_actions::open_media_lightbox(st_lb.clone(), clicked.clone(), cx);
+                        media_frame::open_or_retry(
+                            &st_lb,
+                            &clicked,
+                            state == Some(Placeholder::Failed),
+                            cx,
+                        );
                     })
-                    .child(render_async_img(
-                        &self.store,
-                        &preview,
-                        160,
-                        0,
+                    .child(media_frame::tile(
+                        frame,
+                        is_vid,
                         tile_px,
                         tile_px,
                         8.0,
                         pal,
-                        cx,
+                        self.store.read(cx).lang(),
                     ));
 
-                if is_vid && !is_expired_vid {
+                if is_vid && matches!(state, None | Some(Placeholder::NoPoster)) {
                     cell = cell.child(
                         div()
                             .absolute()

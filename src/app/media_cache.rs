@@ -1417,6 +1417,25 @@ pub fn is_expired(src: &str) -> bool {
         .unwrap_or(false)
 }
 
+pub(crate) fn set_video_expired(url: &str, expired: bool) -> bool {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return false;
+    }
+    let key = expired_key(url);
+    let Ok(mut cache) = cache().lock() else {
+        return false;
+    };
+    if expired {
+        if cache.expired.contains(&key) {
+            return false;
+        }
+        mark_expired(&mut cache.expired, key);
+        true
+    } else {
+        cache.expired.remove(&key)
+    }
+}
+
 /// Xoá mọi mục backoff lỗi tương ứng với `src` (khớp qua `img_cache_key`
 /// hoặc chứa `base_url` không query) để nút "Thử lại" tải lại ngay lập tức.
 pub fn clear_failed_for(src: &str) {
@@ -1695,12 +1714,9 @@ fn request_image_inner(
                 ws
             } else {
                 record_failed(&mut g.failed, key_bg.clone());
-                if pool == Pool::LightboxHd {
-                    // Gọi waiter đúng 1 lần để Lightbox thoát "Đang tải ảnh…"
-                    // sang thẻ lỗi có nút Thử lại (backoff đã ghi nên không lặp).
+                if matches!(pool, Pool::LightboxHd | Pool::Media) {
                     ws
                 } else {
-                    // Không gọi waiter khi tải/giải mã thất bại — tránh bão `AppStore::notify()` mỗi 24ms.
                     Vec::new()
                 }
             }
@@ -2451,6 +2467,19 @@ mod tests {
         mark_expired(&mut set, "overflow".into());
         assert_eq!(set.len(), 1);
         assert!(set.contains("overflow"));
+    }
+
+    #[test]
+    fn video_expiration_applies_only_to_the_remote_movie() {
+        let movie = "https://video.example.test/m1.mp4?sig=old";
+        let renewed = "https://video.example.test/m1.mp4?sig=new";
+        assert!(!set_video_expired("local/movie.mp4", true));
+        assert!(set_video_expired(movie, true));
+        assert!(is_expired(renewed));
+        assert!(!set_video_expired(renewed, true));
+        assert!(!is_expired("https://video.example.test/m1.jpg"));
+        assert!(set_video_expired(renewed, false));
+        assert!(!is_expired(movie));
     }
 
     #[test]

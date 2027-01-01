@@ -47,6 +47,7 @@ use crate::app::video_player::{VideoPlayer, VideoTickState, fmt_video_time, prob
 use crate::i18n::t;
 use crate::ui::icons::{IconKind, icon};
 use crate::ui::media as m;
+use crate::ui::media_frame::Spinner;
 use crate::ui::reaction as rx_ui;
 use crate::ui::theme::{hex, hexa, palette};
 
@@ -567,6 +568,7 @@ impl LightboxView {
 
         let hint = m::file_name_hint("video", "", &url);
         let url_check = url.clone();
+        let session = self.store.read(cx).session_gen;
         cx.spawn(async move |this, cx| {
             let local_res = if PathBuf::from(&url).is_file() {
                 Ok(PathBuf::from(&url))
@@ -592,8 +594,17 @@ impl LightboxView {
                 Err(err) => Err(err),
             };
             let _ = this.update(cx, |view, cx| {
-                if view.video_url != url_check {
+                if view.video_url != url_check || view.store.read(cx).session_gen != session {
                     return;
+                }
+                let missing = probed_res.as_ref().err().is_some_and(|err| is_expired_media_error(err));
+                if (probed_res.is_ok() || missing)
+                    && media_cache::set_video_expired(&url_check, missing)
+                {
+                    view.store.update(cx, |store, cx| {
+                        store.media_cache_rev = store.media_cache_rev.wrapping_add(1);
+                        cx.notify();
+                    });
                 }
                 match probed_res {
                     Ok((path, probe)) => {
@@ -1310,11 +1321,13 @@ pub(crate) fn is_expired_media_error(err: &str) -> bool {
     // `to_lowercase()` (Unicode) để bắt cả `"VIDEO ĐÃ HẾT HẠN"` viết HOA.
     let low = err.to_lowercase();
     low.contains("media_expired")
-        || low.contains("hết hạn")
-        || low.contains("expired")
+        || low.contains("video đã hết hạn")
+        || low.contains("video expired")
+        || low.starts_with("expired: photo")
         || low.contains("không còn trên máy chủ")
-        || low.contains("http 404")
-        || low.contains("http 410")
+        || low.split_once("http ").is_some_and(|(_, code)| {
+            matches!(code.split(|ch: char| !ch.is_ascii_digit()).next(), Some("404" | "410"))
+        })
 }
 
 fn lb_tool_btn(
@@ -1918,25 +1931,6 @@ impl Render for LightboxView {
                         .rounded(px(vid_radius))
                         .object_fit(ObjectFit::Contain),
                 );
-            } else {
-                canvas = canvas.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(10.0))
-                        .child(icon(IconKind::Video, 36.0, pal.accent_fg))
-                        .child(
-                            div()
-                                .text_size(px(13.0))
-                                .text_color(hex(0xbcc7d9))
-                                .child(if snap.loading {
-                                    t(lang, "Đang tải video…", "Loading video…")
-                                } else {
-                                    t(lang, "Video đính kèm", "Video attachment")
-                                }),
-                        ),
-                );
             }
 
             // Lớp phủ Play / Loading / Lỗi ngay giữa khung video
@@ -1977,8 +1971,8 @@ impl Render for LightboxView {
                                     .text_center()
                                     .child(t(
                                         lang,
-                                        "Video cũ đã hết hạn lưu trữ hoặc bị xoá nên không thể phát",
-                                        "This older video has expired or been deleted and cannot be played",
+                                        "Nếu cần, hãy nhờ họ gửi lại video.",
+                                        "Ask the sender to resend the video if you need it.",
                                     )),
                             ),
                     );
@@ -2081,6 +2075,10 @@ impl Render for LightboxView {
                         .border_color(hexa(0xffffff, 0.16))
                         .text_size(px(12.0))
                         .text_color(hex(0xeef3fb))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(Spinner { size: 20.0, color: pal.accent_fg })
                         .child(t(lang, "Đang tải & giải mã video…", "Buffering video…")),
                 );
             } else if !snap.playing {
@@ -2607,6 +2605,10 @@ impl Render for LightboxView {
                                 .border_color(hexa(0xffffff, 0.14))
                                 .text_size(px(11.5))
                                 .text_color(hex(0xdce6f5))
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(Spinner { size: 16.0, color: hex(0xdce6f5) })
                                 .child(t(lang, "Đang tải bản gốc HD…", "Loading HD original…")),
                         )
                     })
@@ -2645,8 +2647,8 @@ impl Render for LightboxView {
                             .text_center()
                             .child(t(
                                 lang,
-                                "Ảnh cũ đã hết hạn lưu trữ hoặc bị xoá nên không thể xem lại",
-                                "This older photo has expired or been deleted and cannot be viewed",
+                                "Nếu cần, hãy nhờ họ gửi lại ảnh.",
+                                "Ask the sender to resend the photo if you need it.",
                             )),
                     )
                     .into_any_element()
@@ -2707,7 +2709,7 @@ impl Render for LightboxView {
                     .items_center()
                     .justify_center()
                     .gap(px(10.0))
-                    .child(icon(IconKind::Image, 30.0, hex(0x8a97ad)))
+                    .child(Spinner { size: 32.0, color: pal.accent_fg })
                     .child(
                         div()
                             .text_size(px(12.5))
@@ -4593,6 +4595,10 @@ mod tests {
             "Video không còn trên máy chủ Zalo"
         ));
         assert!(!is_expired_media_error("ffmpeg exited with code 1"));
+        assert!(!is_expired_media_error("token expired"));
+        assert!(!is_expired_media_error("phiên đăng nhập đã hết hạn"));
+        assert!(!is_expired_media_error("HTTP 4100"));
+        assert!(!is_expired_media_error("HTTP 503"));
         assert!(!is_expired_media_error(""));
     }
 

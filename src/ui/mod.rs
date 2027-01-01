@@ -17,6 +17,7 @@ pub mod info;
 pub mod lightbox;
 pub mod login;
 pub mod media;
+mod media_frame;
 pub mod menu;
 pub mod mobile_dock;
 pub mod modals;

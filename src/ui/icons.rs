@@ -110,6 +110,7 @@ pub enum IconKind {
     ListNumber,
     Logout,
     Refresh,
+    Loading,
     Filter,
     Tag,
     Shield,
@@ -361,6 +362,9 @@ pub fn svg_bytes(kind: IconKind) -> &'static [u8] {
         IconKind::Logout => icon_svg!(
             r#"<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><line x1="21" y1="12" x2="9" y2="12"/>"#
         ),
+        IconKind::Loading => icon_svg!(
+            r#"<path d="M12 3a9 9 0 1 1-9 9" stroke-width="2.6"/>"#
+        ),
         IconKind::Refresh => icon_svg!(
             r#"<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>"#
         ),
@@ -536,6 +540,7 @@ pub const fn icon_path(kind: IconKind) -> &'static str {
         IconKind::ListNumber => "icons/list-number.svg",
         IconKind::Logout => "icons/logout.svg",
         IconKind::Refresh => "icons/refresh.svg",
+        IconKind::Loading => "icons/loading.svg",
         IconKind::Filter => "icons/filter.svg",
         IconKind::Tag => "icons/tag.svg",
         IconKind::Shield => "icons/shield.svg",
@@ -649,6 +654,7 @@ fn icon_from_path(path: &str) -> Option<IconKind> {
         "icons/list-number.svg" => IconKind::ListNumber,
         "icons/logout.svg" => IconKind::Logout,
         "icons/refresh.svg" => IconKind::Refresh,
+        "icons/loading.svg" => IconKind::Loading,
         "icons/filter.svg" => IconKind::Filter,
         "icons/tag.svg" => IconKind::Tag,
         "icons/shield.svg" => IconKind::Shield,
