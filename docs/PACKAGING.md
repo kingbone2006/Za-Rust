@@ -5,7 +5,7 @@
 Tải ZIP và `SHA256SUMS.txt` từ cùng một [bản phát hành](https://github.com/kingbone2006/Za-Rust/releases). Trong PowerShell, chạy lệnh sau tại thư mục tải về. Thay tên tệp bằng phiên bản thực tế.
 
 ```powershell
-$file = Get-Item -LiteralPath '.\Za-Rust-1.6.2-rc.1-windows-x64.zip'
+$file = Get-Item -LiteralPath '.\Za-Rust-1.6.2-rc.2-windows-x64.zip'
 $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 if ((Get-Content -LiteralPath '.\SHA256SUMS.txt') -cnotcontains "$hash  $($file.Name)") {
     throw 'Mã SHA-256 không khớp hoặc thiếu tên tệp. Dừng giải nén.'
@@ -42,7 +42,7 @@ Script kiểm tra kiến trúc PE x64, bảy cỡ biểu tượng ZR trong tài 
 
 - Tạo nhánh `feature/...` hoặc `fix/...` cho từng thay đổi. Gộp các commit đã rà soát vào `main`.
 - Tạo nhánh `release/<phiên bản>`, đồng bộ `Cargo.toml`, `Cargo.lock` và cập nhật `CHANGELOG.md`. Nội dung changelog được biên dịch vào cửa sổ Hệ thống.
-- Chạy kiểm thử, tạo tag có chú thích theo mẫu `v1.6.2-rc.1` trên commit phát hành và chỉ đẩy tag cần phát hành. Không dùng `git push --tags` vì bản clone có thể chứa tag của dự án gốc.
+- Chạy kiểm thử, tạo tag có chú thích theo mẫu `v1.6.2-rc.2` trên commit phát hành và chỉ đẩy tag cần phát hành. Không dùng `git push --tags` vì bản clone có thể chứa tag của dự án gốc.
 - [Workflow phát hành](../.github/workflows/release.yml) kiểm tra phiên bản, biên dịch và kiểm thử trên Windows. Tag dạng `v*-rc.*` tại kho Za-Rust sẽ tạo GitHub Pre-release cùng ZIP mã nguồn, ZIP Windows và `SHA256SUMS.txt` khi các bước đều đạt.
 - Chạy thủ công bằng **Run workflow** chỉ tạo gói trong Actions để kiểm tra. Quy trình hiện không tạo bộ cài, không đánh dấu bản thử nghiệm là Latest và không xuất dữ liệu cho trình tự cập nhật.
 

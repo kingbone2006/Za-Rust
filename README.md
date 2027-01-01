@@ -8,13 +8,13 @@
 
 ## Dùng thử trên Windows x64
 
-Bản `1.6.2-rc.1` dành cho kiểm thử. Gói chạy trên Windows chỉ xuất hiện trên trang phát hành khi quy trình biên dịch và kiểm thử hoàn tất thành công.
+Bản `1.6.2-rc.2` dành cho kiểm thử. Gói chạy trực tiếp là `Za-Rust-1.6.2-rc.2-windows-x64.zip`. Bản này chưa có chữ ký số Authenticode.
 
 1. Chọn một bản **Pre-release** trên trang phát hành. Tải gói có đuôi `-windows-x64.zip` kèm `SHA256SUMS.txt`. Gói `-source.zip` chứa mã nguồn để tự biên dịch.
 2. [Đối chiếu SHA-256](docs/PACKAGING.md#kiểm-tra-gói-tải-về), giải nén cả thư mục rồi chạy `Za-Rust.exe`. Giữ nguyên thư mục `bin` để phát video. Bản thử nghiệm chưa có bộ cài.
 3. Đăng nhập trong hồ sơ mới. Ứng dụng lưu dữ liệu tại `%APPDATA%\io.github.kingbone2006.ZaRust`. Nó không tự chuyển phiên đăng nhập hoặc lịch sử từ bản cũ. Xoá thư mục vừa giải nén vẫn giữ lại dữ liệu hồ sơ.
 
-Ứng dụng không tự kiểm tra hay tải phiên bản từ GitHub. Mở **Thiết lập → Hệ thống → Xem thay đổi** để đọc ghi chú đi kèm, kể cả khi mất mạng.
+Bạn có thể [kiểm tra giao diện ngoại tuyến](docs/TESTING.md#kiểm-tra-ngoại-tuyến) trước khi đăng nhập. Ứng dụng không tự kiểm tra hay tải phiên bản từ GitHub. Mở **Thiết lập → Hệ thống → Xem thay đổi** để đọc ghi chú đi kèm, kể cả khi mất mạng.
 
 ## Các thay đổi chính
 
