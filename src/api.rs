@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use zalo_app::AppCore;
 
+pub(crate) mod media_caption;
+
 struct Shared {
     core: std::sync::Arc<AppCore>,
     events: Mutex<Option<UnboundedReceiver<(String, Value)>>>,
@@ -1664,9 +1666,12 @@ pub fn parse_quote_meta(content: &Value) -> Option<QuoteMeta> {
     let mut msg = text(&["msg", "text", "message", "content", "partialQuote"]);
     let is_structured_quote =
         cli_msg_type != 0 || !media_type.is_empty() || att_v.is_some() || msg.contains("qrCodeUrl");
+    if is_structured_quote {
+        msg = media_caption::clean_field(msg);
+    }
     if is_structured_quote && looks_like_raw_json(&msg) {
         let jv = parse_jsonish(&msg);
-        let extracted = str_of(&jv, "caption");
+        let extracted = media_caption::clean_field(str_of(&jv, "caption"));
         msg = if !extracted.trim().is_empty() && !looks_like_raw_json(&extracted) {
             extracted.trim().to_string()
         } else {
@@ -1674,7 +1679,7 @@ pub fn parse_quote_meta(content: &Value) -> Option<QuoteMeta> {
         };
     }
     if msg.is_empty() {
-        let cand = text(&["title", "description"]);
+        let cand = media_caption::clean_field(text(&["title", "description"]));
         if !looks_like_raw_json(&cand) {
             msg = cand;
         }
@@ -1925,9 +1930,10 @@ pub fn message_from_row(v: &Value) -> Message {
             } else {
                 thumb
             };
-            let raw_title = str_of(&c, "title");
+            text = media_caption::clean_field(text);
+            let raw_title = media_caption::clean_field(str_of(&c, "title"));
             let raw_desc = {
-                let d = str_of(&c, "description");
+                let d = media_caption::clean_field(str_of(&c, "description"));
                 if looks_like_raw_json(&d) { String::new() } else { d }
             };
             let caption = [raw_title.as_str(), raw_desc.as_str(), text.as_str()]
@@ -4558,6 +4564,7 @@ fn extract_captured_payload(
         );
     }
 
+    text = media_caption::clean_field(text);
     if text == "Tin nhắn đã được thu hồi" {
         text.clear();
     }
@@ -5280,7 +5287,8 @@ pub fn photo_group_meta(raw: &str) -> Option<(String, usize)> {
 /// (bỏ các nhãn giữ chỗ `[Ảnh]`, `[Hình ảnh]`, `[Video]`, `[GIF]`).
 pub fn photo_caption_of(m: &Message) -> String {
     let clean = |s: &str| -> Option<String> {
-        let t = s.trim();
+        let caption = media_caption::clean(s);
+        let t = caption.trim();
         if t.is_empty()
             || looks_like_raw_json(t)
             || matches!(
@@ -5624,7 +5632,7 @@ fn thread_from_value(v: &Value, pin_ids: &[String], mute_ids: &[String]) -> Thre
         member_avatars,
         derived: bool_of(v, "derived"),
         presence: str_of(v, "presence"),
-        last: str_of(v, "last"),
+        last: media_caption::clean_field(str_of(v, "last")),
         alias: str_of(v, "alias"),
         name: str_of(v, "name"),
         id,
@@ -9620,10 +9628,11 @@ pub fn preview_text(m: &Message) -> String {
     }
     let t_clean = m.text.trim();
     let label: String = match m.kind.as_str() {
-        "chat.undo" => "Tin nhắn đã được thu hồi".to_string(),
+        "chat.undo" | "recall" => "Tin nhắn đã được thu hồi".to_string(),
         "chat.photo" => {
-            if !t_clean.is_empty() && !matches!(t_clean, "[Ảnh]" | "[Hình ảnh]" | "[Tin nhắn]") {
-                t_clean.chars().take(120).collect()
+            let caption = photo_caption_of(m);
+            if !caption.is_empty() {
+                caption.chars().take(120).collect()
             } else {
                 "[Ảnh]".to_string()
             }
@@ -10781,6 +10790,18 @@ mod tests {
         assert_eq!(preview_text(&m), "[Sticker]");
         m.kind = "webchat".into();
         assert_eq!(preview_text(&m), "caption");
+    }
+
+    #[test]
+    fn media_metadata_does_not_hide_a_real_caption_or_change_raw_content() {
+        let uri = "content://media/external/images/media/6018";
+        let content = json!({"title":uri, "description":"Ảnh gia đình", "href":"https://photo.zdn.vn/a.jpg"}).to_string();
+        let message = message_from_row(&json!({"msg_type":"chat.photo","text":uri,"content":content}));
+        assert_eq!(message.raw, content);
+        assert_eq!(photo_caption_of(&message), "Ảnh gia đình");
+        assert_eq!(preview_text(&message), "Ảnh gia đình");
+        let text = message_from_row(&json!({"msg_type":"webchat","text":uri}));
+        assert_eq!(text.text, uri);
     }
 
     #[test]
