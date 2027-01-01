@@ -1436,20 +1436,29 @@ pub(crate) fn set_video_expired(url: &str, expired: bool) -> bool {
     }
 }
 
-/// Xoá mọi mục backoff lỗi tương ứng với `src` (khớp qua `img_cache_key`
-/// hoặc chứa `base_url` không query) để nút "Thử lại" tải lại ngay lập tức.
+/// Thử lại mọi kích thước của đúng tệp, kể cả khi URL được ký lại.
+/// Các ảnh dùng chung đường dẫn CDN nhưng khác id vẫn giữ thời gian chờ.
 pub fn clear_failed_for(src: &str) {
     let clean = src.trim();
     if clean.is_empty() {
         return;
     }
-    let base_url = clean.split('?').next().unwrap_or(clean);
-    let exp_key = expired_key(clean);
+    let remote = clean.starts_with("http://") || clean.starts_with("https://");
+    let key = expired_key(clean);
+    // make_key đặt kích thước sau dấu '#' với URL và trước ':' với tệp cục bộ.
+    let suffix = if remote {
+        format!(":{}", key.strip_suffix("#orig").unwrap_or(&key))
+    } else {
+        format!(":{key}")
+    };
     if let Ok(mut g) = cache().lock() {
-        g.failed.retain(|k, _| {
-            !(k.contains(&exp_key)
-                || k.contains(clean)
-                || (!base_url.is_empty() && k.contains(base_url)))
+        g.failed.retain(|failed, _| {
+            let asset = if remote {
+                failed.rsplit_once('#').map_or(failed.as_str(), |(url, _)| url)
+            } else {
+                failed.as_str()
+            };
+            !asset.ends_with(&suffix)
         });
     }
 }
@@ -2535,6 +2544,33 @@ mod tests {
             g.expired.remove(&expired_key(&src));
         }
         assert!(!is_expired(&src));
+    }
+
+    #[test]
+    fn retry_keeps_backoff_for_other_media_on_the_same_endpoint() {
+        let base = format!("https://cdn.example.test/asset-{}", next_tick());
+        let first = format!("{base}?id=12&sig=old");
+        let second = format!("{base}?id=123&sig=old");
+        let thumb = ImageRequest::Album(AlbumThumbSize { width: 96, height: 128 });
+        let retry = [
+            make_key(&first, 512, 90, false),
+            make_key(&first, 0, 0, false),
+            thumb.key(&first, 0),
+        ];
+        let other = make_key(&second, 512, 90, false);
+        {
+            let mut g = cache().lock().unwrap();
+            for key in &retry {
+                record_failed(&mut g.failed, key.clone());
+            }
+            record_failed(&mut g.failed, other.clone());
+        }
+        clear_failed_for(&format!("{base}?sig=new&id=12"));
+        let mut g = cache().lock().unwrap();
+        let preserved = g.failed.remove(&other).is_some();
+        let cleared = retry.iter().all(|key| !g.failed.contains_key(key));
+        drop(g);
+        assert!(preserved && cleared);
     }
 
     fn encode_test_png(rgba: &RgbaImage) -> Vec<u8> {
