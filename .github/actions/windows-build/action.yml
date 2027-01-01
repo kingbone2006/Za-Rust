@@ -1,0 +1,42 @@
+name: Windows x64 prerequisites
+description: Prepare MSVC, Rust, CMake, Strawberry Perl and NASM for Za-Rust.
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      with:
+        toolchain: stable
+        components: clippy
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      with:
+        key: za-rust-windows-x64
+    - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+      with:
+        arch: x64
+    - name: Install native dependencies
+      shell: pwsh
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+          choco install cmake --installargs 'ADD_CMAKE_TO_PATH=System' -y
+          "C:\Program Files\CMake\bin" >> $env:GITHUB_PATH
+        }
+        if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+          if (-not (Test-Path -LiteralPath 'C:\Program Files\NASM\nasm.exe')) {
+            choco install nasm -y
+          }
+          "C:\Program Files\NASM" >> $env:GITHUB_PATH
+        }
+        if (-not (Test-Path -LiteralPath 'C:\Strawberry\perl\bin\perl.exe')) {
+          choco install strawberryperl -y
+        }
+        "C:\Strawberry\perl\bin" >> $env:GITHUB_PATH
+    - name: Check the Windows toolchain
+      shell: pwsh
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        Get-Command cl, rc, link, nmake
+        perl -V:osname
+        nasm -v
+        cmake --version
+        rustc -Vv
