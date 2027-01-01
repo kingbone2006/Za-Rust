@@ -40,5 +40,5 @@ getrandom = "0.3"
 zstd = "0.13"
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-util"] }
 zalo-media = { path = "../zalo-media" }

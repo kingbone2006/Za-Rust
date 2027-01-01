@@ -326,11 +326,23 @@ mod tests {
     use aes_gcm::aead::{Aead, Payload};
     use aes_gcm::KeyInit;
 
-    #[test]
-    fn secure_websocket_has_a_default_tls_provider() {
-        // The WSS connector uses this builder on its first connection.
-        // With no provider (or ambiguous features) it panics at runtime.
-        let _builder = rustls::ClientConfig::builder();
+    #[tokio::test]
+    async fn secure_websocket_starts_tls_over_an_in_memory_stream() {
+        use tokio::io::AsyncReadExt;
+
+        // Exercise the same native roots and TLS provider as a real connection.
+        // The supplied stream stays entirely in memory. No DNS or socket is used.
+        let (client, mut peer) = tokio::io::duplex(16 * 1024);
+        tokio::select! {
+            result = tokio_tungstenite::client_async_tls("wss://example.invalid/", client) => {
+                panic!("WSS ended before TLS started: {:?}", result.err());
+            }
+            first_byte = peer.read_u8() => {
+                const TLS_HANDSHAKE: u8 = 22;
+                assert_eq!(first_byte.expect("TLS record"), TLS_HANDSHAKE);
+            }
+            _ = tokio::time::sleep(Duration::from_secs(10)) => panic!("WSS setup timed out"),
+        }
     }
 
     #[test]
