@@ -45,8 +45,6 @@ use crate::ui::rows::{Row, build_rows};
 use crate::ui::theme::{Palette, hex, hexa, palette};
 
 #[allow(unused_imports)]
-pub use crate::ui::bubbles::recalled_orig_text;
-#[allow(unused_imports)]
 pub use crate::ui::reaction::QUICK_REACTIONS;
 
 /// Dropdown bộ lọc tìm kiếm trong hội thoại đang mở (chỉ 1 tại 1 thời điểm, #210).

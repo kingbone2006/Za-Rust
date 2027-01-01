@@ -1,6 +1,6 @@
 //! Toàn bộ bong bóng tin nhắn thuần GPUI (`render_message_row`) cùng các hàm phân tích thuần
 //! (`quote_of`, `poll_of`, `sticker_url_hint`, `parse_bank_syntax`, `parse_lat_lon`,
-//! `recalled_orig_text`, `reminder_of`, `decor_class_of`, `voice_duration`, `sender_avatar_src`).
+//! `reminder_of`, `decor_class_of`, `voice_duration`, `sender_avatar_src`).
 
 use std::collections::{HashMap, HashSet};
 use std::collections::hash_map::DefaultHasher;
@@ -45,13 +45,8 @@ mod copy_code;
 use copy_code::Codes;
 
 // ---------------------------------------------------------------------------
-// Bộ nhớ đệm UI nhẹ (trạng thái mở rộng tin thu hồi, tra cứu file đĩa, poll fetch)
+// Bộ nhớ đệm UI nhẹ (tra cứu file đĩa, poll fetch)
 // ---------------------------------------------------------------------------
-
-fn recalled_expanded() -> &'static RwLock<HashSet<String>> {
-    static SET: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
-    SET.get_or_init(|| RwLock::new(HashSet::new()))
-}
 
 fn file_disk_checked() -> &'static RwLock<HashSet<String>> {
     static SET: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
@@ -83,7 +78,6 @@ fn poll_voter_fetched() -> &'static Mutex<HashSet<String>> {
 // Trần cứng cho các static cache chưa có giới hạn (Wave A): vượt trần thì đuổi
 // mục tùy ý (set không có thứ tự dùng) để bộ nhớ không tăng đơn điệu vô hạn.
 const FILE_DISK_CHECKED_CAP: usize = 1024;
-const RECALLED_EXPANDED_CAP: usize = 512;
 const POLL_FETCHED_CAP: usize = 512;
 const POLL_VOTER_FETCHED_CAP: usize = 512;
 const CHAR_W_CAP: usize = 2048;
@@ -98,9 +92,6 @@ fn cap_set_len<T: std::hash::Hash + Eq + Clone>(set: &mut HashSet<T>, cap: usize
 }
 
 pub fn clear_bubble_static_caches() {
-    if let Ok(mut g) = recalled_expanded().write() {
-        g.clear();
-    }
     if let Ok(mut g) = file_disk_checked().write() {
         g.clear();
     }
@@ -1105,158 +1096,81 @@ fn resolve_sender_person_for_card(
     }
 }
 
-/// Trích nội dung gốc đã lưu cục bộ trước khi tin nhắn bị thu hồi (`chat.undo`).
-pub fn recalled_orig_text(m: &api::Message) -> Option<String> {
-    if m.raw.trim().is_empty() {
-        return None;
-    }
-    let v: Value = serde_json::from_str(&m.raw).ok()?;
-    let orig_text = v
-        .get("orig_text")
-        .and_then(|x| x.as_str())
-        .map(str::trim)
-        .unwrap_or("");
-    if !orig_text.is_empty() && orig_text != "Tin nhắn đã được thu hồi" {
-        return Some(orig_text.to_string());
-    }
-    if let Some(direct_txt) = v
-        .get("text")
-        .and_then(|x| x.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "Tin nhắn đã được thu hồi")
-    {
-        return Some(direct_txt.to_string());
-    }
-    if let Some(direct_title) = v
-        .get("title")
-        .and_then(|x| x.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return Some(direct_title.to_string());
-    }
-    let orig_type = v.get("orig_type").and_then(|x| x.as_str()).unwrap_or("");
-    let orig_content = v.get("orig_content").and_then(|x| x.as_str()).unwrap_or("");
-    if !orig_content.trim().is_empty() {
-        if let Ok(cv) = serde_json::from_str::<Value>(orig_content) {
-            if let Some(t) = cv
-                .get("title")
-                .and_then(|x| x.as_str())
-                .filter(|s| !s.trim().is_empty())
-            {
-                return Some(t.trim().to_string());
-            }
-            if let Some(d) = cv
-                .get("description")
-                .and_then(|x| x.as_str())
-                .filter(|s| !s.trim().is_empty())
-            {
-                return Some(d.trim().to_string());
-            }
-        }
-    }
-    match orig_type {
-        "chat.photo" => Some(tr("[Ảnh đã thu hồi]", "[Recalled photo]").to_string()),
-        "chat.video.msg" => Some(tr("[Video đã thu hồi]", "[Recalled video]").to_string()),
-        "chat.voice" => Some(tr("[Tin nhắn thoại đã thu hồi]", "[Recalled voice message]").to_string()),
-        "chat.sticker" => Some(tr("[Sticker đã thu hồi]", "[Recalled sticker]").to_string()),
-        "share.file" | "chat.file" => Some(tr("[Tệp đính kèm đã thu hồi]", "[Recalled attachment]").to_string()),
-        _ => None,
-    }
-}
-
-/// Trích ảnh/video gốc `(media_url, thumb_url, is_video)` từ `orig_content` của tin nhắn đã thu hồi
-/// để hiển thị trực tiếp ảnh gốc (và bấm phóng to Lightbox) khi người dùng bấm "Xem gốc".
-pub fn recalled_orig_media(m: &api::Message) -> Option<(String, String, bool)> {
-    if let Some(att) = m.attachment.as_ref() {
-        if matches!(att.kind.as_str(), "image" | "gif" | "video") {
-            let url = att.url.trim();
-            let thumb = att.thumb.trim();
-            let best_url = if !url.is_empty() { url } else { thumb };
-            let best_thumb = if !thumb.is_empty() { thumb } else { url };
-            if !best_url.is_empty() {
-                return Some((
-                    best_url.to_string(),
-                    best_thumb.to_string(),
-                    att.kind == "video",
-                ));
-            }
-        }
-    }
-    if m.raw.trim().is_empty() {
-        return None;
-    }
-    let v: Value = serde_json::from_str(&m.raw).ok()?;
-    let orig_type = v
-        .get("orig_type")
-        .and_then(|x| x.as_str())
-        .map(str::trim)
-        .unwrap_or("");
-    if !orig_type.is_empty()
-        && !matches!(orig_type, "chat.photo" | "chat.gif" | "chat.video.msg")
-    {
-        return None;
-    }
-    let extract = |cv: &Value| -> Option<(String, String, bool)> {
-        let href = cv.get("href").and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
-        let thumb = cv.get("thumb").and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
-        if href.is_empty() && thumb.is_empty() {
-            return None;
-        }
-        let low_href = href.to_ascii_lowercase();
-        if low_href.contains("dlfl.vn") || low_href.contains("file-stal") {
-            return None;
-        }
-        let href_is_zalo_media = !href.is_empty() && is_zalo_internal_media_url(href);
-        let thumb_is_zalo_media = !thumb.is_empty() && is_zalo_internal_media_url(thumb);
-        let is_video = orig_type == "chat.video.msg"
-            || (orig_type.is_empty()
-                && href_is_zalo_media
-                && (low_href.contains(".mp4") || low_href.contains("video-stal")));
-        let is_photo = matches!(orig_type, "chat.photo" | "chat.gif")
-            || (orig_type.is_empty() && !is_video && (href_is_zalo_media || thumb_is_zalo_media));
-        if !is_video && !is_photo {
-            return None;
-        }
-        let hd = cv
-            .get("params")
-            .and_then(|p| p.as_str())
-            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-            .and_then(|pv| {
-                ["hd", "hdUrl", "oriUrl", "rawUrl"]
-                    .iter()
-                    .find_map(|k| {
-                        pv.get(*k)
-                            .and_then(|x| x.as_str())
-                            .map(str::trim)
-                            .filter(|u| !u.is_empty())
-                            .map(str::to_string)
-                    })
-            })
-            .unwrap_or_default();
-        let media_url = if !is_video && !hd.is_empty() {
-            hd
-        } else if !href.is_empty() {
-            href.to_string()
-        } else {
-            thumb.to_string()
-        };
-        let media_thumb = if !thumb.is_empty() {
-            thumb.to_string()
-        } else {
-            media_url.clone()
-        };
-        Some((media_url, media_thumb, is_video))
+fn saved_original(msg: &api::Message) -> api::Message {
+    let raw: Value = serde_json::from_str(&msg.raw).unwrap_or_default();
+    let content = match raw.get("orig_content") {
+        Some(Value::String(text)) if !text.trim().is_empty() => text.clone(),
+        Some(value @ Value::Object(_)) => value.to_string(),
+        _ => msg.raw.clone(),
     };
-
-    if let Some(orig_content) = v.get("orig_content").and_then(|x| x.as_str()) {
-        if let Ok(ocv) = serde_json::from_str::<Value>(orig_content) {
-            if let Some(hit) = extract(&ocv) {
-                return Some(hit);
-            }
+    let mut kind = raw["orig_type"].as_str().unwrap_or_default().trim();
+    if kind.is_empty() {
+        let original: Value = serde_json::from_str(&content).unwrap_or_default();
+        let href = original["href"].as_str().unwrap_or_default();
+        let thumb = original["thumb"].as_str().unwrap_or_default();
+        if !href.contains("dlfl.vn") && !href.contains("file-stal")
+            && (is_zalo_internal_media_url(href) || is_zalo_internal_media_url(thumb))
+        {
+            kind = if m::is_video_url(href) || href.contains("video-stal") {
+                "chat.video.msg"
+            } else {
+                "chat.photo"
+            };
         }
     }
-    extract(&v)
+    let caption = |value: &Value| {
+        let text = api::media_caption::clean(value.as_str()?.trim());
+        (!is_placeholder_text(&text)
+            && text != "Tin nhắn đã được thu hồi"
+            && !api::looks_like_raw_json(&text)
+            && !api::is_e2ee_ciphertext(&text))
+            .then(|| text.into_owned())
+    };
+    let mut text = ["orig_text", "text", "title"].iter()
+        .find_map(|key| caption(&raw[*key])).unwrap_or_default();
+    let mut original = if matches!(
+        kind,
+        "chat.photo" | "chat.doodle" | "chat.gif" | "chat.video" | "chat.video.msg"
+            | "chat.video.live.msg" | "chat.sticker"
+    ) {
+        api::message_from_row(&serde_json::json!({
+            "msg_type": kind, "msgId": msg.id, "text": text, "content": content
+        }))
+    } else {
+        if text.is_empty() {
+            if let Ok(inner) = serde_json::from_str::<Value>(&content) {
+                text = ["text", "title", "description"].iter()
+                    .find_map(|key| caption(&inner[*key])).unwrap_or_default();
+            }
+        }
+        api::Message { text, id: msg.id.clone(), kind: kind.to_owned(), ..Default::default() }
+    };
+    if original.id.is_empty() {
+        original.id = format!("recall-{}", msg.ts);
+    }
+    if original.attachment.is_none() && msg.attachment.as_ref().is_some_and(|att| {
+        matches!(att.kind.as_str(), "image" | "gif" | "video")
+    }) {
+        original.attachment = msg.attachment.clone();
+    }
+    if let Some(att) = original.attachment.as_mut() {
+        for source in [&mut att.href, &mut att.thumb, &mut att.url] {
+            let allowed = reqwest::Url::parse(source.trim()).is_ok_and(|url| {
+                matches!(url.scheme(), "http" | "https")
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && url.port().is_none()
+                    && url.host_str().is_some_and(zalo_core::qr::is_zalo_cookie_host)
+            });
+            if !allowed {
+                source.clear();
+            }
+        }
+        if att.href.is_empty() && att.thumb.is_empty() && att.url.is_empty() {
+            original.attachment = None;
+        }
+    }
+    original
 }
 
 /// Phân tích thẻ nhắc hẹn (`chat.ecard` / `chat.webcontent` template 11366/10709).
@@ -1758,7 +1672,7 @@ pub fn render_message_row(
             };
 
             let is_recalled = msg.kind == "recall" || msg.kind == "chat.undo";
-            let is_masked_hidden = msg.hidden && !reveal_hidden_msgs && !is_recalled;
+            let is_masked_hidden = msg.hidden && !reveal_hidden_msgs;
 
             // Kiểm tra thông báo/thẻ hệ thống nhóm TRƯỚC khi bọc bubble (kể cả tin ZInstant
             // `chat.webcontent(.v2)` chỉ có nội dung thật sau khi `resolve_rich_for_msg` hydrate xong),
@@ -3225,7 +3139,9 @@ fn render_bubble_body(
 ) -> AnyElement {
     // 1. Tin đã thu hồi
     if msg.kind == "recall" || msg.kind == "chat.undo" {
-        return render_recalled_bubble(store, msg, pal, lang, font_px, inner_text_max_w, cx);
+        return render_recalled_bubble(
+            store, msg, idx, member_index, pal, lang, font_px, inner_text_max_w, window, cx,
+        );
     }
 
     // 2. Sticker / Cụm sticker
@@ -3462,169 +3378,64 @@ fn render_bubble_body(
 fn render_recalled_bubble(
     store: &Entity<AppStore>,
     msg: &api::Message,
+    idx: usize,
+    member_index: &api::GroupMemberIndex,
     pal: Palette,
     lang: Lang,
     font_px: f32,
     max_inner_w: f32,
+    window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let orig = recalled_orig_text(msg);
-    let orig_media = recalled_orig_media(msg);
-    let key = if !msg.id.is_empty() {
-        msg.id.clone()
-    } else {
-        format!("ts-{}", msg.ts)
-    };
-    let is_open = recalled_expanded()
-        .read()
-        .map(|s| s.contains(&key))
-        .unwrap_or(false);
-
-    let mut top = div()
+    let original = saved_original(msg);
+    let notice = div()
         .flex()
         .items_center()
-        .gap(px(6.0))
-        .text_size(px((font_px - 1.0).max(12.0)))
-        .italic()
-        .text_color(if super::wallpaper::visible(store.read(cx)) { pal.text2 } else { pal.muted })
-        .child(icon(IconKind::Refresh, 12.5, pal.faint))
-        .child(t(lang, "Tin nhắn đã được thu hồi", "Message recalled"));
-
-    if orig.is_some() || orig_media.is_some() {
-        let k = key.clone();
-        let st = store.clone();
-        let seed = hash_u64(&key);
-        top = top.child(
-            div()
-                .id(ElementId::Name(SharedString::from(format!("rec-tog-{seed:x}"))))
-                .px(px(6.0))
-                .py(px(1.5))
-                .rounded(px(6.0))
-                .bg(pal.accent_soft)
-                .text_size(px(11.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(pal.accent_fg)
-                .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    if let Ok(mut set) = recalled_expanded().write() {
-                        if !set.remove(&k) {
-                            set.insert(k.clone());
-                            cap_set_len(&mut set, RECALLED_EXPANDED_CAP);
-                        }
-                    }
-                    st.update(cx, |_, cx| cx.notify());
-                })
-                .child(if is_open {
-                    t(lang, "Ẩn gốc", "Hide original")
-                } else {
-                    t(lang, "Xem gốc", "View original")
-                }),
-        );
-    }
-
-    let mut wrap = div().flex().flex_col().gap(px(4.0)).child(top);
-    if is_open {
-        let mut orig_box = div()
-            .p(px(7.0))
-            .rounded(px(8.0))
-            .bg(pal.surface2)
-            .border_1()
-            .border_color(pal.border)
-            .flex()
-            .flex_col()
-            .gap(px(6.0));
-        let mut has_body = false;
-
-        if let Some((media_url, thumb_url, is_video)) = orig_media {
-            let preview_w = (max_inner_w - 16.0).clamp(140.0, 220.0);
-            let preview_h = 156.0f32;
-            let st_lb = store.clone();
-            let u_open = media_url.clone();
-            let t_open = thumb_url.clone();
-            let seed = hash_u64(&format!("rec-media:{key}"));
-            let mut media_btn = div()
-                .id(ElementId::Name(SharedString::from(format!("rec-med-{seed:x}"))))
-                .relative()
-                .w(px(preview_w))
-                .h(px(preview_h))
-                .rounded(px(8.0))
-                .overflow_hidden()
-                .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    let item = LightboxItem::media(u_open.clone(), t_open.clone(), is_video);
-                    chat_actions::open_media_lightbox(st_lb.clone(), item, cx);
-                })
-                .child(render_async_img(
-                    store,
-                    &thumb_url,
-                    480,
-                    0,
-                    preview_w,
-                    preview_h,
-                    8.0,
-                    pal,
-                    cx,
-                ));
-            if is_video {
-                media_btn = media_btn.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            div()
-                                .size(px(34.0))
-                                .rounded_full()
-                                .bg(hexa(0x000000, 0.56))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(icon(IconKind::Play, 15.0, hex(0xffffff))),
-                        ),
-                );
-            }
-            orig_box = orig_box.child(media_btn);
-            has_body = true;
-        }
-
-        if let Some(orig_txt) = orig {
-            let is_media_placeholder = has_body
-                && matches!(
-                    orig_txt.trim(),
-                    "[Ảnh]"
-                        | "[Hình ảnh]"
-                        | "[Ảnh đã thu hồi]"
-                        | "[Recalled photo]"
-                        | "[Video]"
-                        | "[Video đã thu hồi]"
-                        | "[Recalled video]"
-                        | "[GIF]"
-                );
-            if !is_media_placeholder {
-                orig_box = orig_box.child(render_bubble_rich_text(
-                    store,
-                    &orig_txt,
-                    (font_px - 1.0).max(12.0),
-                    (max_inner_w - 16.0).max(140.0),
-                    pal.text2,
-                    pal,
-                    cx,
-                ));
-                has_body = true;
-            }
-        }
-
-        if has_body {
-            wrap = wrap.child(orig_box);
+        .gap(px(5.0))
+        .text_size(px((font_px - 1.5).clamp(11.5, 14.0)))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(pal.danger)
+        .child(icon(IconKind::Refresh, 13.0, pal.danger))
+        .child(t(lang, "Đã thu hồi", "Recalled"));
+    let mut wrap = div().flex().flex_col().gap(px(5.0)).max_w(px(max_inner_w));
+    if let Some(att) = original.attachment.as_ref() {
+        wrap = wrap.child(render_media_bubble(
+            store,
+            &original,
+            att,
+            &api::photo_caption_of(&original),
+            member_index,
+            idx,
+            max_inner_w,
+            pal,
+            lang,
+            font_px,
+            f32::from(px(1.0)) * window.scale_factor(),
+            cx,
+        ));
+    } else if let Some((id, _)) = original.sticker {
+        wrap = wrap.child(render_sticker_img_interactive(
+            store, &format!("rec-{idx}-{id}"), id, 124.0, pal, cx,
+        ));
+    } else if !original.text.is_empty() {
+        wrap = wrap.child(render_bubble_rich_text(
+            store, &original.text, font_px, max_inner_w, pal.text, pal, cx,
+        ));
+    } else {
+        let fallback = match original.kind.as_str() {
+            "chat.photo" | "chat.doodle" => t(lang, "[Ảnh]", "[Photo]"),
+            "chat.video" | "chat.video.msg" | "chat.video.live.msg" => "[Video]",
+            "chat.gif" => "[GIF]",
+            "chat.sticker" => "[Sticker]",
+            "chat.voice" | "chat.voice.msg" => t(lang, "[Tin nhắn thoại]", "[Voice message]"),
+            "share.file" | "chat.file" => t(lang, "[Tệp đính kèm]", "[Attachment]"),
+            _ => "",
+        };
+        if !fallback.is_empty() {
+            wrap = wrap.child(div().text_color(pal.text2).child(fallback));
         }
     }
-    wrap.into_any_element()
+    wrap.child(notice).into_any_element()
 }
 
 // ---------------------------------------------------------------------------
@@ -8554,7 +8365,10 @@ mod tests {
     }
 
     #[test]
-    fn recalled_orig_media_extracts_photo_and_video_from_orig_content() {
+    fn saved_original_reads_media_and_keeps_links_as_text() {
+        let recalled_orig_media = |message: &api::Message| {
+            saved_original(message).attachment.map(|att| (att.href, att.thumb, att.kind == "video"))
+        };
         let orig_photo = serde_json::json!({
             "href": "https://f-zalo.zdn.vn/normal.jpg",
             "thumb": "https://f-zalo.zdn.vn/thumb.jpg",
@@ -8618,6 +8432,45 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(recalled_orig_media(&m_link), None);
+    }
+
+    #[test]
+    fn saved_original_filters_metadata_and_preserves_stickers() {
+        let saved = |raw: Value| saved_original(&api::Message {
+            kind: "chat.undo".into(),
+            raw: raw.to_string(),
+            ..Default::default()
+        });
+        let text = saved(serde_json::json!({"orig_text": "Chào bạn"}));
+        assert_eq!(text.text, "Chào bạn");
+        let sticker = saved(serde_json::json!({
+            "orig_type": "chat.sticker",
+            "orig_content": {"sticker": {"id": 42, "catId": 9}}
+        }));
+        assert_eq!(sticker.sticker, Some((42, 9)));
+        let image = saved(serde_json::json!({
+            "orig_type": "chat.photo",
+            "orig_text": "content://media/external/images/media/6018",
+            "orig_content": {
+                "title": "Nhớ nhé", "href": "https://photo-stal.zdn.vn/abc.jpg"
+            }
+        }));
+        assert_eq!(api::photo_caption_of(&image), "Nhớ nhé");
+        assert!(saved(serde_json::json!({})).text.is_empty());
+    }
+
+    #[test]
+    fn saved_original_does_not_open_untrusted_media_locations() {
+        for source in ["file:///C:/unrelated.png", "https://photo-stal.example.org/a.jpg", "http://localhost/a.jpg"] {
+            let msg = api::Message {
+                raw: serde_json::json!({
+                    "orig_type": "chat.photo",
+                    "orig_content": {"href": source, "thumb": source}
+                }).to_string(),
+                ..Default::default()
+            };
+            assert!(saved_original(&msg).attachment.is_none());
+        }
     }
 
     #[test]

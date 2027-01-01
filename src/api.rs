@@ -2309,19 +2309,20 @@ pub fn message_from_row(v: &Value) -> Message {
                 }
             }
         }
-        "chat.undo" => {
+        "chat.undo" | "recall" => {
             attachment = None;
             sticker = None;
             rich = None;
         }
         _ => {}
     }
-    let text = if kind == "chat.undo" {
+    let recalled = matches!(kind.as_str(), "chat.undo" | "recall");
+    let text = if recalled {
         "Tin nhắn đã được thu hồi".to_string()
     } else {
         text
     };
-    let rtf = if kind == "chat.undo" { None } else { rtf };
+    let rtf = if recalled { None } else { rtf };
 
     let users = v.get("reaction_users").cloned().unwrap_or(Value::Null);
     let reaction_users: HashMap<String, String> = users
@@ -2389,12 +2390,12 @@ pub fn message_from_row(v: &Value) -> Message {
     }
     reactions.sort_by(|a, b| b.count.cmp(&a.count));
 
-    let mentions = if kind == "chat.undo" {
+    let mentions = if recalled {
         Vec::new()
     } else {
         extract_mentions(v, &c)
     };
-    let quote = if kind == "chat.undo" {
+    let quote = if recalled {
         None
     } else {
         parse_quote_meta(&c)
