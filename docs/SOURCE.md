@@ -13,12 +13,12 @@ Za-Rust là bản sửa đổi độc lập dựa trên [Zalux](https://github.c
 
 Từ bảng vị trí dòng Rust trong chương trình Windows, 7.991 cặp dòng và cột phân biệt theo tệp cho biết 127 đường dẫn có thể đối chiếu. Tìm thấy 115 đường dẫn trong lịch sử Git có sẵn. 12 đường dẫn sau chưa có bản tương ứng trong 371 commit đã khảo sát có thay đổi ở `src` hoặc `crates`.
 
-| Nhóm | Đường dẫn chỉ thấy trong chương trình cũ |
+| Nhóm | Tệp chỉ thấy trong chương trình cũ |
 | --- | --- |
 | Sao lưu | `crates/zalo-app/src/backup.rs`, `crates/zalo-core/src/sync/backup.rs` |
 | Tài liệu và ghi chú | `src/system/mydocs.rs`, `src/system/notes.rs`, `src/ui/mydocs_modal.rs` |
 | Nhạc chuông | `src/system/ringtone.rs`, `src/ui/settings/ringtone_studio.rs` |
 | Không gian làm việc và giao diện | `src/system/workspace_extra.rs`, `src/ui/command_palette.rs`, `src/ui/wallpaper/autumn.rs` |
-| Giao diện riêng của bản cũ | `src/ui/settings/zbao_center.rs`, `src/ui/zbao_modals.rs` |
+| Giao diện riêng của bản cũ | Hai tệp Rust cho trang thiết lập trong `src/ui/settings/` và các hộp thoại trong `src/ui/` |
 
 Một đường dẫn trùng nhau chỉ cho biết các phiên bản có chung cấu trúc. Tên tệp, dòng và cột còn lại trong chương trình đã tối ưu không đủ để xác định nội dung hàm, mức tương đương tính năng hay phiên bản chính xác của bản cũ. Khi nâng cấp, so sánh từ commit gốc bằng `git diff ba26f205bd2e418729338ab555f6b24e35356041...HEAD` và kiểm tra riêng các sửa đổi của Za-Rust.
