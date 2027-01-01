@@ -15,7 +15,7 @@ use super::theme::Palette;
 use super::zoom::px;
 use crate::app::{chat_actions, media_cache, AppStore, LightboxItem};
 use crate::i18n::{t, Lang};
-pub(super) use status::Placeholder;
+pub(super) use status::{image_frame, Placeholder};
 
 #[derive(Clone, Copy)]
 pub(super) enum Size {
@@ -44,25 +44,19 @@ pub(super) fn request(
                     request_album_thumb_for_store(store, source, tile, rotation, cx)
                 }
             };
-            if let Some(image) = image {
-                return Ok(image);
-            }
-            if media_cache::is_expired(source) {
-                return Err(Placeholder::Missing);
-            }
-            let failed = match size {
-                Size::Width(width) => {
-                    media_cache::is_in_fail_backoff(source, width, rotation, false)
-                }
-                Size::Album(tile) => {
-                    media_cache::is_album_thumb_in_fail_backoff(source, tile, rotation)
-                }
-            };
-            Err(if failed {
-                Placeholder::Failed
-            } else {
-                Placeholder::Loading
-            })
+            image_frame(
+                source,
+                image,
+                || media_cache::is_expired(source),
+                || match size {
+                    Size::Width(width) => {
+                        media_cache::is_in_fail_backoff(source, width, rotation, false)
+                    }
+                    Size::Album(tile) => {
+                        media_cache::is_album_thumb_in_fail_backoff(source, tile, rotation)
+                    }
+                },
+            )
         },
     )
 }

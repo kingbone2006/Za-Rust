@@ -7,6 +7,25 @@ pub enum Placeholder {
     Unavailable,
 }
 
+pub fn image_frame<T>(
+    source: &str,
+    image: Option<T>,
+    expired: impl FnOnce() -> bool,
+    failed: impl FnOnce() -> bool,
+) -> Result<T, Placeholder> {
+    image.ok_or_else(|| {
+        if source.trim().is_empty() {
+            Placeholder::Unavailable
+        } else if expired() {
+            Placeholder::Missing
+        } else if failed() {
+            Placeholder::Failed
+        } else {
+            Placeholder::Loading
+        }
+    })
+}
+
 pub fn resolve<T>(
     preview: &str,
     full: &str,
@@ -42,7 +61,33 @@ pub fn resolve<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve, Placeholder::*};
+    use super::{image_frame, resolve, Placeholder::*};
+
+    #[test]
+    fn original_has_precedence_over_stale_failures() {
+        assert_eq!(
+            image_frame("photo", Some(1), || unreachable!(), || unreachable!()),
+            Ok(1)
+        );
+        assert_eq!(
+            image_frame::<()>(" ", None, || unreachable!(), || unreachable!()),
+            Err(Unavailable)
+        );
+    }
+
+    #[test]
+    fn cached_thumbnail_does_not_hide_the_originals_status() {
+        for (expired, failed, expected) in [
+            (true, true, Missing),
+            (false, true, Failed),
+            (false, false, Loading),
+        ] {
+            let full = image_frame("full", None, || expired, || failed);
+            let status = full.as_ref().err().copied();
+            assert_eq!(full.ok().or(Some("preview")), Some("preview"));
+            assert_eq!(status, Some(expected));
+        }
+    }
 
     #[test]
     fn photo_uses_original_only_when_preview_is_gone() {

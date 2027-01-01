@@ -47,7 +47,7 @@ use crate::app::video_player::{VideoPlayer, VideoTickState, fmt_video_time, prob
 use crate::i18n::t;
 use crate::ui::icons::{IconKind, icon};
 use crate::ui::media as m;
-use crate::ui::media_frame::Spinner;
+use crate::ui::media_frame::{image_frame, Placeholder, Spinner};
 use crate::ui::reaction as rx_ui;
 use crate::ui::theme::{hex, hexa, palette};
 
@@ -557,7 +557,7 @@ impl LightboxView {
         cx.notify();
     }
 
-    fn start_video_for_url(&mut self, url: String, cx: &mut Context<Self>) {
+    fn start_video_for_url(&mut self, url: String, force: bool, cx: &mut Context<Self>) {
         self.video_player.stop();
         self.video_url = url.clone();
         if url.trim().is_empty() {
@@ -569,15 +569,24 @@ impl LightboxView {
         let hint = m::file_name_hint("video", "", &url);
         let url_check = url.clone();
         let session = self.store.read(cx).session_gen;
+        let sequence = self.slide_loading_seq;
         cx.spawn(async move |this, cx| {
-            let local_res = if PathBuf::from(&url).is_file() {
-                Ok(PathBuf::from(&url))
-            } else {
-                spawn_bg(async move { api::save_media(&url, &hint).await })
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-                    .map(PathBuf::from)
-            };
+            let local_res = spawn_bg(async move {
+                if !url.starts_with("https://")
+                    && !url.starts_with("http://")
+                    && tokio::fs::metadata(&url).await.is_ok_and(|info| info.is_file())
+                {
+                    return Ok(PathBuf::from(url));
+                }
+                let download = if force {
+                    api::redownload_media(&url, &hint).await
+                } else {
+                    api::save_media(&url, &hint).await
+                };
+                download.map(PathBuf::from)
+            })
+            .await
+            .unwrap_or_else(|err| Err(err.to_string()));
             // Dò thông số video (`ffprobe`) trên luồng nền thay vì chặn luồng UI GPUI.
             let probed_res = match local_res {
                 Ok(path) => {
@@ -594,7 +603,10 @@ impl LightboxView {
                 Err(err) => Err(err),
             };
             let _ = this.update(cx, |view, cx| {
-                if view.video_url != url_check || view.store.read(cx).session_gen != session {
+                if view.video_url != url_check
+                    || view.slide_loading_seq != sequence
+                    || view.store.read(cx).session_gen != session
+                {
                     return;
                 }
                 let missing = probed_res.as_ref().err().is_some_and(|err| is_expired_media_error(err));
@@ -1493,7 +1505,7 @@ impl Render for LightboxView {
             self.ocr_popup.close();
             self.mouse_edges = 0;
             if item.video {
-                self.start_video_for_url(item.url.clone(), cx);
+                self.start_video_for_url(item.url.clone(), false, cx);
             } else {
                 self.stop_video();
             }
@@ -1977,91 +1989,45 @@ impl Render for LightboxView {
                             ),
                     );
                 } else {
-                let st_retry = self.store.clone();
-                let this_lb = cx.entity();
-                let url_retry = self.video_url.clone();
-                canvas = canvas.child(
-                    div()
-                        .absolute()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(8.0))
-                        .px(px(16.0))
-                        .py(px(10.0))
-                        .rounded(px(10.0))
-                        .bg(hexa(0x080c14, 0.86))
-                        .border_1()
-                        .border_color(hexa(0xf05d67, 0.45))
-                        .text_size(px(12.5))
-                        .text_color(hex(0xffb8be))
-                        .child(err.clone())
-                        // #84: nút "Tải lại" — xoá cache hỏng + tải lại từ CDN rồi phát lại ngay
-                        .child(
-                            div()
-                                .id("video-retry-btn")
-                                .px(px(12.0))
-                                .py(px(5.0))
-                                .rounded(px(8.0))
-                                .bg(hexa(0xf05d67, 0.18))
-                                .border_1()
-                                .border_color(hexa(0xf05d67, 0.55))
-                                .text_color(hex(0xffe2e4))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(hexa(0xf05d67, 0.32)))
-                                .child(t(lang, "Tải lại", "Redownload"))
-                                .on_click(move |_, _, cx| {
-                                    let st = st_retry.clone();
-                                    let this = this_lb.clone();
-                                    let url_dl = url_retry.clone();
-                                    let url_play = url_retry.clone();
-                                    // #0110: dừng pipeline ffmpeg + nhả file cache TRƯỚC khi
-                                    // xoá (Windows khoá file đang phát) và hiện trạng thái tải lại.
-                                    let _ = this.update(cx, |lb, _| {
-                                        lb.video_player.stop();
-                                        lb.video_player.set_loading(true);
-                                    });
-                                    cx.spawn(async move |cx: &mut AsyncApp| {
-                                        // Hint tên file thực tế — path URL Zalo kiểu `/download?...`
-                                        // không có đuôi, hint rỗng làm sanitize_download_name trả rỗng → retry fail.
-                                        let hint = m::file_name_hint("video", "", &url_dl);
-                                        let res = spawn_bg(async move {
-                                            api::redownload_media(&url_dl, &hint).await
-                                        })
-                                        .await
-                                        .map_err(|e| e.to_string())
-                                        .and_then(|r| r);
-                                        match res {
-                                            Err(e) => {
-                                                let _ = this.update(cx, |lb, _| {
-                                                    // Chỉ gắn lỗi lại nếu vẫn đang xem đúng video này;
-                                                    // user đã chuyển media/đóng lightbox thì không phá state mới.
-                                                    if lb.video_url == url_play {
-                                                        lb.video_player.set_error(e.clone());
-                                                    }
-                                                });
-                                                let _ = st.update(cx, |s, cx| {
-                                                    s.show_toast(e, true, cx);
-                                                });
-                                            }
-                                            Ok(_) => {
-                                                let _ = this.update(cx, |lb, cx| {
-                                                    // #0110: lightbox đã đóng (`video_url` rỗng) hoặc
-                                                    // user chuyển sang media khác trong lúc tải →
-                                                    // không phát lại video cũ khi cửa sổ đã ẩn.
-                                                    if lb.video_url != url_play {
-                                                        return;
-                                                    }
-                                                    lb.video_player.stop();
-                                                    lb.start_video_for_url(url_play, cx);
-                                                });
-                                            }
+                    let url_retry = self.video_url.clone();
+                    canvas = canvas.child(
+                        div()
+                            .absolute()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(16.0))
+                            .py(px(10.0))
+                            .rounded(px(10.0))
+                            .bg(hexa(0x080c14, 0.86))
+                            .border_1()
+                            .border_color(hexa(0xf05d67, 0.45))
+                            .text_size(px(12.5))
+                            .text_color(hex(0xffb8be))
+                            .child(err.clone())
+                            .child(
+                                div()
+                                    .id("video-retry-btn")
+                                    .px(px(12.0))
+                                    .py(px(5.0))
+                                    .rounded(px(8.0))
+                                    .bg(hexa(0xf05d67, 0.18))
+                                    .border_1()
+                                    .border_color(hexa(0xf05d67, 0.55))
+                                    .text_color(hex(0xffe2e4))
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(hexa(0xf05d67, 0.32)))
+                                    .child(t(lang, "Tải lại", "Redownload"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        if this.video_url == url_retry {
+                                            this.start_video_for_url(url_retry.clone(), true, cx);
+                                            cx.notify();
                                         }
-                                    })
-                                    .detach();
-                                }),
-                        ),
-                );
+                                    })),
+                            ),
+                    );
                 }
             } else if snap.loading {
                 canvas = canvas.child(
@@ -2421,18 +2387,16 @@ impl Render for LightboxView {
             // Tải bản gốc 100% độ phân giải (`width = 0` → bucket `#orig`, KHÔNG downscale).
             // Trong lúc bản gốc đang giải mã (~20-80ms), hiện tức thì bản preview từ RAM cache
             // (nếu đã mở trong chat) kèm nhãn nhỏ "Đang tải bản gốc…" thay vì khung trống.
-            let loaded_orig = request_lb_image(&self.store, &url, 0, rot, cx);
-            let orig_failed = loaded_orig.is_none()
-                && media_cache::is_in_fail_backoff(&url, 0, rot, false);
-            let orig_expired = if !url.is_empty() {
-                media_cache::is_expired(&url)
-            } else {
-                !thumb.is_empty() && media_cache::is_expired(&thumb)
-            };
-            let (display_img, loading_hd) = if let Some(img) = loaded_orig {
-                (Some(img), false)
-            } else {
-                let preview = media_cache::get_cached(&url, 960, rot)
+            let original = image_frame(
+                &url,
+                request_lb_image(&self.store, &url, 0, rot, cx),
+                || media_cache::is_expired(&url),
+                || media_cache::is_in_fail_backoff(&url, 0, rot, false),
+            );
+            let status = original.as_ref().err().copied();
+            let loading_hd = status == Some(Placeholder::Loading);
+            let display_img = original.ok().or_else(|| {
+                media_cache::get_cached(&url, 960, rot)
                     .or_else(|| {
                         if !thumb.is_empty() && thumb != url {
                             media_cache::get_cached(&thumb, 960, rot)
@@ -2461,8 +2425,31 @@ impl Render for LightboxView {
                         } else {
                             None
                         }
-                    });
-                (preview, !orig_failed && !orig_expired)
+                    })
+            });
+            let photo_view = cx.entity();
+            let retry_button = || {
+                let url_retry = url.clone();
+                let view_retry = photo_view.clone();
+                div()
+                    .id("lb-photo-retry")
+                    .px(px(14.0))
+                    .py(px(6.0))
+                    .rounded(px(8.0))
+                    .bg(hexa(0x0b1019, 0.86))
+                    .border_1()
+                    .border_color(hexa(0xffffff, 0.25))
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(hex(0xf3f6fb))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(hexa(0x0b1019, 0.96)))
+                    .child(t(lang, "Thử tải lại ảnh gốc", "Retry original"))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        media_cache::clear_failed_for(&url_retry);
+                        view_retry.update(cx, |_, cx| cx.notify());
+                    })
             };
             if let Some(arc_img) = display_img {
                 let sz = arc_img.size(0);
@@ -2481,10 +2468,10 @@ impl Render for LightboxView {
                 let fit_w = (nat_w * fit_scale * zoom_val as f32).max(1.0);
                 let fit_h = (nat_h * fit_scale * zoom_val as f32).max(1.0);
                 let img_radius = if zoom_val <= 1.01 { 10.0 } else { 0.0 };
-                if !loading_hd {
+                if status.is_none() {
                     self.maybe_ocr_detect_and_pending(arc_img.clone(), &slide_key, rot, &url, cx);
                 }
-                let ocr_overlays: Vec<AnyElement> = if !loading_hd && self.ocr_popup.show_bboxes {
+                let ocr_overlays: Vec<AnyElement> = if status.is_none() && self.ocr_popup.show_bboxes {
                     match self.ocr_popup.result().cloned() {
                         Some(res) => {
                             let view_ent = cx.entity().clone();
@@ -2612,8 +2599,38 @@ impl Render for LightboxView {
                                 .child(t(lang, "Đang tải bản gốc HD…", "Loading HD original…")),
                         )
                     })
+                    .when(status == Some(Placeholder::Missing), |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .bottom(px(12.0))
+                                .left(px(12.0))
+                                .right(px(12.0))
+                                .px(px(12.0))
+                                .py(px(7.0))
+                                .rounded(px(10.0))
+                                .bg(hexa(0x0b1019, 0.86))
+                                .text_size(px(12.0))
+                                .text_center()
+                                .text_color(hex(0xffdfa1))
+                                .child(t(
+                                    lang,
+                                    "Chỉ còn ảnh xem trước. Ảnh gốc không còn trên máy chủ Zalo. Nếu cần, hãy nhờ họ gửi lại ảnh.",
+                                    "Only the preview remains. The original is no longer on Zalo’s servers. Ask the sender to resend it.",
+                                )),
+                        )
+                    })
+                    .when(status == Some(Placeholder::Failed), |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .bottom(px(12.0))
+                                .right(px(14.0))
+                                .child(retry_button()),
+                        )
+                    })
                     .into_any_element()
-            } else if orig_expired {
+            } else if status == Some(Placeholder::Missing) {
                 div()
                     .w(px(340.0))
                     .px(px(20.0))
@@ -2652,9 +2669,7 @@ impl Render for LightboxView {
                             )),
                     )
                     .into_any_element()
-            } else if orig_failed {
-                let url_retry = url.clone();
-                let view_retry = cx.entity().clone();
+            } else if status == Some(Placeholder::Failed) {
                 div()
                     .w(px(280.0))
                     .h(px(190.0))
@@ -2674,27 +2689,12 @@ impl Render for LightboxView {
                             .text_color(hex(0x8a97ad))
                             .child(t(lang, "Không thể tải ảnh", "Could not load photo")),
                     )
-                    .child(
-                        div()
-                            .id("lb-photo-retry")
-                            .px(px(14.0))
-                            .py(px(6.0))
-                            .rounded(px(8.0))
-                            .bg(hexa(0xffffff, 0.12))
-                            .border_1()
-                            .border_color(hexa(0xffffff, 0.25))
-                            .text_size(px(12.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(hex(0xf3f6fb))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(hexa(0xffffff, 0.22)))
-                            .child(t(lang, "Thử lại", "Retry"))
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                media_cache::clear_failed_for(&url_retry);
-                                view_retry.update(cx, |_, cx| cx.notify());
-                            }),
-                    )
+                    .child(retry_button())
+                    .into_any_element()
+            } else if status == Some(Placeholder::Unavailable) {
+                div()
+                    .text_color(hex(0xdce6f5))
+                    .child(t(lang, "Không có liên kết tải ảnh.", "No photo link available."))
                     .into_any_element()
             } else if show_loading_ui {
                 div()
