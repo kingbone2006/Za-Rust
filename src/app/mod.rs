@@ -517,9 +517,13 @@ fn run_command_with_timeout(
     cmd: &mut std::process::Command,
     timeout: std::time::Duration,
 ) -> Option<std::process::Output> {
+    use rustix::process::{kill_process_group, Pid, Signal};
     use std::io::Read as _;
+    use std::os::unix::process::CommandExt;
     use std::process::Stdio;
-    cmd.stdin(Stdio::null())
+    // Isolate the helper and any subprocesses that inherit its output pipes.
+    cmd.process_group(0)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = cmd.spawn().ok()?;
@@ -539,29 +543,29 @@ fn run_command_with_timeout(
     });
     let start = std::time::Instant::now();
     let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                if start.elapsed() >= timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = stdout_thread.join();
-                    let _ = stderr_thread.join();
-                    return None;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = stdout_thread.join();
-                let _ = stderr_thread.join();
-                return None;
+        // Do not reap the leader until EOF on both pipes. A grandchild may still
+        // hold a pipe, and the unreaped leader keeps the group ID from being reused.
+        if stdout_thread.is_finished() && stderr_thread.is_finished() {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {}
+                Err(_) => return None,
             }
         }
+        if start.elapsed() >= timeout {
+            let group = Pid::from_child(&child);
+            if group == Pid::INIT || kill_process_group(group, Signal::KILL).is_err() {
+                let _ = child.kill();
+            }
+            let _ = child.wait();
+            // A process that has detached from the group may still hold a pipe.
+            // Never block this worker on an unbounded reader join after timeout.
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     };
-    let stdout = stdout_thread.join().unwrap_or_default();
-    let stderr = stderr_thread.join().unwrap_or_default();
+    let stdout = stdout_thread.join().ok()?;
+    let stderr = stderr_thread.join().ok()?;
     Some(std::process::Output {
         status,
         stdout,
@@ -1357,6 +1361,20 @@ mod tests {
             "timeout phải cắt sớm, elapsed={:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn clipboard_timeout_also_bounds_inherited_pipes_after_parent_exits() {
+        use std::time::{Duration, Instant};
+
+        let started = Instant::now();
+        let out = run_command_with_timeout(
+            std::process::Command::new("sh").args(["-c", "sleep 30 & exit 0"]),
+            Duration::from_millis(200),
+        );
+        assert!(out.is_none(), "the inherited pipe never reached EOF");
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
