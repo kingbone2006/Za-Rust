@@ -3,7 +3,7 @@
 //! chat.zalo.me; gọi tiếp `getLoginInfo` (web type 30/ver 685) để lấy `zpw_enk`.
 
 use crate::context::Context;
-use crate::error::{Result, ZaloApiError};
+use crate::error::{auth_error, auth_status, Result, ZaloApiError};
 use crate::qr::HttpClient;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -63,18 +63,6 @@ fn extract_cookie_names(headers: &reqwest::header::HeaderMap) -> Vec<String> {
         .filter(|name| !name.is_empty())
         .map(str::to_string)
         .collect()
-}
-
-/// Cắt chuỗi an toàn theo biên ký tự UTF-8 (không bao giờ panic với tiếng Việt/emoji).
-fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
 }
 
 /// Client KHÔNG cookie-store: dùng cho getLoginInfo (official không gửi Cookie;
@@ -227,17 +215,13 @@ async fn post_form(client: &HttpClient, url: &str, form: &[(&str, &str)]) -> Res
     let resp = req.send().await?;
     let status = resp.status();
     absorb_cookies(resp.headers());
-    let cookie_names = extract_cookie_names(resp.headers());
-    if !cookie_names.is_empty() {
-        eprintln!(
-            "[webqr] set-cookie {} -> names={:?}",
-            url.rsplit('/').next().unwrap_or(url),
-            cookie_names
-        );
+    let cookie_count = extract_cookie_names(resp.headers()).len();
+    if cookie_count > 0 {
+        eprintln!("[webqr] set-cookie count={cookie_count}");
     }
     let text = resp.text().await.unwrap_or_default();
     serde_json::from_str(&text).map_err(|_| {
-        ZaloApiError::Message(format!("{url} -> {status}: non-json {}B", text.len()))
+        ZaloApiError::Message(format!("webqr {status}: non-json {}B", text.len()))
     })
 }
 
@@ -245,16 +229,11 @@ async fn post_form(client: &HttpClient, url: &str, form: &[(&str, &str)]) -> Res
 async fn poll_form(client: &HttpClient, url: &str, form: &[(&str, &str)]) -> Option<Value> {
     match post_form(client, url, form).await {
         Ok(v) => {
-            let t = v.to_string();
-            eprintln!(
-                "[webqr] {} -> {}",
-                url.rsplit('/').next().unwrap_or(url),
-                truncate_utf8(&t, 160)
-            );
+            eprintln!("[webqr] poll {}", auth_status(&v));
             Some(v)
         }
         Err(e) => {
-            eprintln!("[webqr] poll {url} -> {e}");
+            eprintln!("[webqr] poll failed: {e}");
             None
         }
     }
@@ -332,7 +311,7 @@ pub async fn request_qr(client: &HttpClient) -> Result<WebQr> {
     .await?;
     let data = gen
         .get("data")
-        .ok_or_else(|| ZaloApiError::Message(format!("qr generate: {gen}")))?;
+        .ok_or_else(|| auth_error("qr generate", &gen))?;
     let code = data
         .get("code")
         .and_then(|c| c.as_str())
@@ -416,20 +395,13 @@ pub async fn poll_confirm(client: &HttpClient, qr: &WebQr) -> Result<WebQrStatus
 /// checksession + jr/userinfo để xác nhận cookie có hiệu lực.
 pub async fn fetch_user(client: &HttpClient) -> Result<(String, String)> {
     let cookies = cookie_header();
-    let names: Vec<String> = jar()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .keys()
-        .cloned()
-        .collect();
-    eprintln!("[webqr] manual cookies: {} names={names:?}", cookies.len());
     let probe = client
         .get("https://chat.zalo.me/")
         .header("cookie", &cookies)
         .send()
         .await;
     if let Ok(r) = probe {
-        eprintln!("[webqr] chat probe status={} final={}", r.status(), r.url());
+        eprintln!("[webqr] chat probe status={}", r.status());
     }
     let cs = client
         .get("https://id.zalo.me/account/checksession?continue=https%3A%2F%2Fchat.zalo.me%2Findex.html")
@@ -438,7 +410,7 @@ pub async fn fetch_user(client: &HttpClient) -> Result<(String, String)> {
         .send()
         .await?;
     absorb_cookies(cs.headers());
-    eprintln!("[webqr] checksession status={} final={}", cs.status(), cs.url());
+    eprintln!("[webqr] checksession status={}", cs.status());
     let cookie_names: Vec<String> = client
         .get("https://chat.zalo.me/")
         .header("accept", "text/html")
@@ -446,7 +418,7 @@ pub async fn fetch_user(client: &HttpClient) -> Result<(String, String)> {
         .await
         .map(|r| extract_cookie_names(r.headers()))
         .unwrap_or_default();
-    eprintln!("[webqr] chat set-cookie names={cookie_names:?}");
+    eprintln!("[webqr] chat set-cookie count={}", cookie_names.len());
     let resp = client
         .get("https://jr.chat.zalo.me/jr/userinfo")
         .header("accept", "*/*")
@@ -456,7 +428,7 @@ pub async fn fetch_user(client: &HttpClient) -> Result<(String, String)> {
     let st = resp.status();
     absorb_cookies(resp.headers());
     let body = resp.text().await.unwrap_or_default();
-    eprintln!("[webqr] userinfo {st} {}B {}", body.len(), truncate_utf8(&body, 200));
+    eprintln!("[webqr] userinfo {st}");
     let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     let info = &v["data"]["info"];
     Ok((
@@ -494,14 +466,14 @@ pub async fn get_login_info(_client: &HttpClient, ctx: &Context) -> Result<(Stri
         .await?
         .json()
         .await
-        .map_err(|e| ZaloApiError::Message(format!("getLoginInfo: {e}")))?;
+        .map_err(|e| ZaloApiError::Message(format!("getLoginInfo: {}", e.without_url())))?;
     let data = v
         .get("data")
         .and_then(|d| d.as_str())
-        .ok_or_else(|| ZaloApiError::Message(format!("getLoginInfo: {v}")))?;
+        .ok_or_else(|| auth_error("getLoginInfo", &v))?;
     let inner: Value = serde_json::from_slice(&aes_cbc_decrypt_request_key(&key, data)?)?;
     if inner.get("error_code").and_then(|c| c.as_i64()) != Some(0) {
-        return Err(ZaloApiError::Message(format!("getLoginInfo inner: {inner}")));
+        return Err(auth_error("getLoginInfo inner", &inner));
     }
     let info = &inner["data"];
     let uid = info.get("uid").and_then(|u| u.as_str()).unwrap_or("");
@@ -541,25 +513,12 @@ mod tests {
     }
 
     #[test]
-    fn truncate_utf8_respects_vietnamese_char_boundaries() {
-        let s = "Nguyễn Văn Thành — Đồng bộ tin nhắn tiếng Việt 🚀";
-        for max_bytes in 0..=s.len() + 5 {
-            let cut = truncate_utf8(s, max_bytes);
-            assert!(cut.len() <= max_bytes);
-            assert!(s.starts_with(cut));
-            if max_bytes < s.len() {
-                // Next character must push past max_bytes (maximal valid prefix).
-                let next_ch = s[cut.len()..].chars().next().unwrap();
-                assert!(cut.len() + next_ch.len_utf8() > max_bytes);
-            } else {
-                assert_eq!(cut, s);
-            }
-        }
-        // Cutting inside a 3-byte Vietnamese character ('ễ' starts at byte 4, len 3)
-        let vi = "Nguyễn";
-        assert_eq!(truncate_utf8(vi, 5), "Nguy");
-        assert_eq!(truncate_utf8(vi, 6), "Nguy");
-        assert_eq!(truncate_utf8(vi, 7), "Nguyễ");
+    fn web_qr_diagnostics_hide_names_avatar_links_and_codes() {
+        let response = serde_json::json!({
+            "error_code": 0,
+            "data": {"display_name": "Tên riêng", "avatar": "https://example.org/?token=private", "code": "private"}
+        });
+        assert_eq!(auth_status(&response), "error_code=0");
     }
 
     #[test]

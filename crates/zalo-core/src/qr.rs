@@ -18,7 +18,7 @@
 use crate::context::Context;
 use crate::crypto::aes_cbc_decrypt_request_key;
 use crate::login::encrypt_params;
-use crate::error::{Result, ZaloApiError};
+use crate::error::{auth_error, auth_status, Result, ZaloApiError};
 use crate::utils::make_url;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -356,9 +356,9 @@ pub async fn request_qr(client: &reqwest::Client, ctx: &mut Context) -> Result<Q
     let resp: serde_json::Value = http
         .json()
         .await
-        .map_err(|e| ZaloApiError::Message(format!("reqqr http: {e}")))?;
+        .map_err(|e| ZaloApiError::Message(format!("reqqr http: {}", e.without_url())))?;
     if resp.get("error_code").and_then(|c| c.as_i64()) != Some(0) {
-        return Err(ZaloApiError::Message(format!("reqqr rejected: {resp}")));
+        return Err(auth_error("reqqr rejected", &resp));
     }
     let data_b64 = resp
         .get("data")
@@ -367,7 +367,7 @@ pub async fn request_qr(client: &reqwest::Client, ctx: &mut Context) -> Result<Q
     let inner: serde_json::Value =
         serde_json::from_slice(&aes_cbc_decrypt_request_key(&encrypt_key, data_b64)?)?;
     if inner.get("error_code").and_then(|c| c.as_i64()) != Some(0) {
-        return Err(ZaloApiError::Message(format!("reqqr inner error: {inner}")));
+        return Err(auth_error("reqqr inner error", &inner));
     }
     let data = &inner["data"];
     let get = |k: &str| data.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -646,39 +646,6 @@ pub fn detect_mobile_sync_intent(
     out
 }
 
-/// Tóm tắt an toàn các key non-secret của phản hồi poll QR (tuyệt đối không in `dkey`/`zpw_kt`/`token`).
-fn safe_poll_summary(v: &serde_json::Value) -> String {
-    let err = v.get("error_message").and_then(|x| x.as_str()).unwrap_or("");
-    let keys: Vec<String> = v
-        .get("data")
-        .and_then(|d| d.as_object())
-        .map(|o| {
-            o.iter()
-                .map(|(k, val)| {
-                    let low = k.to_ascii_lowercase();
-                    let sensitive = low.contains("key")
-                        || low.contains("kt")
-                        || low.contains("token")
-                        || low.contains("secret")
-                        || low.contains("cookie")
-                        || low.contains("base64")
-                        || low.contains("chk_wait");
-                    if sensitive {
-                        format!("{k}:<redacted>")
-                    } else if val.is_boolean() || val.is_number() {
-                        format!("{k}={val}")
-                    } else if let Some(s) = val.as_str() {
-                        format!("{k}:str({}B)", s.len())
-                    } else {
-                        k.clone()
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    format!("err={err:?} keys=[{}]", keys.join(","))
-}
-
 /// GET a poll URL; empty/non-JSON bodies mean "keep waiting", 5xx is a real error.
 async fn fetch_json_tolerant(
     client: &reqwest::Client,
@@ -711,7 +678,7 @@ async fn fetch_json_tolerant(
     }
     match serde_json::from_str::<serde_json::Value>(trimmed) {
         Ok(v) => {
-            eprintln!("[qr] poll {status} {}B {}", trimmed.len(), safe_poll_summary(&v));
+            eprintln!("[qr] poll {status} {}B {}", trimmed.len(), auth_status(&v));
             Ok(Some(v))
         }
         Err(_) => {
@@ -763,10 +730,7 @@ pub struct LoggedSession {
 /// phiên QR được tạo khi jar rỗng có thể bị server coi là bất thường và xoay QR
 /// liên tục (`error_code -20`) — nghi vấn gốc rễ của #79.
 pub async fn qr_server_info(client: &reqwest::Client, ctx: &mut Context) -> Result<()> {
-    eprintln!(
-        "[login] getServerInfo unsigned (cookies={:?})",
-        crate::webqr::cookie_names()
-    );
+    eprintln!("[login] getServerInfo unsigned");
     let mut p = BTreeMap::new();
     p.insert("imei".into(), ctx.imei.clone().unwrap_or_default());
     p.insert("type".into(), ctx.api_type.to_string());
@@ -782,7 +746,7 @@ pub async fn qr_server_info(client: &reqwest::Client, ctx: &mut Context) -> Resu
     let _srv1: serde_json::Value = http1
         .json()
         .await
-        .map_err(|e| ZaloApiError::Message(format!("getServerInfo(1): {e}")))?;
+        .map_err(|e| ZaloApiError::Message(format!("getServerInfo(1): {}", e.without_url())))?;
     eprintln!("[login] getServerInfo signed");
     let sign = crate::login::server_signkey_for(ctx, &hostname());
     let mut p2 = p.clone();
@@ -797,7 +761,7 @@ pub async fn qr_server_info(client: &reqwest::Client, ctx: &mut Context) -> Resu
     let _srv2: serde_json::Value = http2
         .json()
         .await
-        .map_err(|e| ZaloApiError::Message(format!("getServerInfo(2): {e}")))?;
+        .map_err(|e| ZaloApiError::Message(format!("getServerInfo(2): {}", e.without_url())))?;
     Ok(())
 }
 
@@ -813,11 +777,7 @@ pub async fn complete_login(_client: &reqwest::Client, ctx: &mut Context) -> Res
         if attempt > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(450 * attempt as u64)).await;
         }
-        eprintln!(
-            "[login] 3c getLoginInfo attempt={} cookies={:?}",
-            attempt + 1,
-            crate::webqr::cookie_names()
-        );
+        eprintln!("[login] getLoginInfo attempt={}", attempt + 1);
         // 3c. getLoginInfo with a fresh per-request key (same encryptParam shape as reqqr).
         let payload = pc_login_payload(ctx, millis() / 1000);
         ctx.first_launch_ms = Some(millis());
@@ -837,9 +797,9 @@ pub async fn complete_login(_client: &reqwest::Client, ctx: &mut Context) -> Res
         let resp: serde_json::Value = http3
             .json()
             .await
-            .map_err(|e| ZaloApiError::Message(format!("getLoginInfo http: {e}")))?;
+            .map_err(|e| ZaloApiError::Message(format!("getLoginInfo http: {}", e.without_url())))?;
         if resp.get("error_code").and_then(|c| c.as_i64()) != Some(0) {
-            return Err(ZaloApiError::Message(format!("getLoginInfo rejected: {resp}")));
+            return Err(auth_error("getLoginInfo rejected", &resp));
         }
         let data_b64 = resp.get("data").and_then(|d| d.as_str()).ok_or_else(|| {
             ZaloApiError::Message("getLoginInfo: missing data".into())
@@ -860,7 +820,7 @@ pub async fn complete_login(_client: &reqwest::Client, ctx: &mut Context) -> Res
         Some(v) => v,
         None => {
             let err_v = last_inner.unwrap_or(serde_json::Value::Null);
-            return Err(ZaloApiError::Message(format!("getLoginInfo inner: {err_v}")));
+            return Err(auth_error("getLoginInfo inner", &err_v));
         }
     };
     eprintln!("[login] getLoginInfo ok, inner keys={}", inner["data"].as_object().map(|o| o.len()).unwrap_or(0));
@@ -961,16 +921,13 @@ mod tests {
     }
 
     #[test]
-    fn safe_poll_summary_redacts_keys_and_tokens() {
-        let s = safe_poll_summary(&json!({
-            "error_message": "",
-            "data": {"is_pcweb": 1, "dkey": "SECRET_DKEY", "zpw_kt": "SECRET_KT", "is_sync": 1}
+    fn poll_logging_keeps_only_the_status_code() {
+        let summary = auth_status(&json!({
+            "error_code": -13,
+            "error_message": "secret error",
+            "data": {"dkey": "SECRET_DKEY", "zpw_kt": "SECRET_KT", "uid": 123456789}
         }));
-        assert!(!s.contains("SECRET_DKEY"));
-        assert!(!s.contains("SECRET_KT"));
-        assert!(s.contains("dkey:<redacted>"));
-        assert!(s.contains("zpw_kt:<redacted>"));
-        assert!(s.contains("is_sync=1"));
+        assert_eq!(summary, "error_code=-13");
     }
 
     #[test]
