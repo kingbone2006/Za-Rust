@@ -1659,7 +1659,8 @@ mod tests {
         let json = serde_json::to_string(&s).unwrap();
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         let obj = v.as_object().unwrap();
-        assert_eq!(obj.len(), 46);
+        assert_eq!(obj.len(), 45);
+        assert!(!obj.contains_key("auto_check_updates"));
         // 5 trường mới (S5) serialize/deserialize chuẩn.
         assert_eq!(v["screenshot_default_send"], false);
         assert_eq!(v["screenshot_show_loupe"], false);
@@ -1706,6 +1707,17 @@ mod tests {
         assert_eq!(v["quick_reply_enabled"], true);
         let back: ShellSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn legacy_update_preference_is_ignored_on_load_and_patch() {
+        let old = serde_json::json!({"auto_check_updates": true, "theme": "dark"});
+        let settings: ShellSettings = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(settings.theme, "dark");
+        let patched = settings.merged_with_patch(&old);
+        assert_eq!(settings, patched);
+        let serialized = serde_json::to_value(patched).unwrap();
+        assert!(serialized.get("auto_check_updates").is_none());
     }
 
     #[test]
