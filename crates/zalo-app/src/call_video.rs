@@ -251,7 +251,7 @@ pub fn start_settings_camera_preview(
     mirror: bool,
 ) -> Result<SettingsCameraPreview, String> {
     start_settings_camera_preview_with_bg(
-        &crate::default_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("zalux-r")),
+        &crate::default_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("za-rust")),
         device,
         filter_key,
         mirror,
@@ -277,7 +277,7 @@ pub fn start_settings_camera_preview_with_bg(
     .map_err(|busy| {
         let holder = busy.holder_name();
         if holder.is_empty() {
-            "Camera đang được dùng bởi một cửa sổ Zalux khác.".to_string()
+            "Camera đang được dùng bởi một cửa sổ Za-Rust khác.".to_string()
         } else {
             format!("Camera đang được dùng bởi tài khoản {holder}.")
         }

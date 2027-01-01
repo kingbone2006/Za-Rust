@@ -1923,17 +1923,17 @@ impl Render for RootShell {
         }
 
         if self.store.read(cx).app_lock.mode != crate::app::app_lock::Mode::Ready {
-            if self.last_window_title != "Zalux" {
-                self.last_window_title = "Zalux".to_string();
-                window.set_window_title("Zalux");
+            if self.last_window_title != "Za-Rust" {
+                self.last_window_title = "Za-Rust".to_string();
+                window.set_window_title("Za-Rust");
             }
             return app_lock::render(&self.store, &self.focus_handle, window, cx);
         }
 
         let title = if logged_in && !me_name.is_empty() {
-            format!("Zalux - {me_name}")
+            format!("Za-Rust - {me_name}")
         } else {
-            "Zalux".to_string()
+            "Za-Rust".to_string()
         };
         if title != self.last_window_title {
             self.last_window_title = title.clone();

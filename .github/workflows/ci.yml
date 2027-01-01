@@ -51,7 +51,7 @@ jobs:
           cargo test -p zalo-media --lib
           cargo test
           cargo test --manifest-path crates/xim-ctext-patch/Cargo.toml
-          cargo clippy --bin zalux-r -- -D clippy::correctness -D clippy::let_underscore_future
+          cargo clippy --bin za-rust -- -D clippy::correctness -D clippy::let_underscore_future
           python3 -m py_compile scripts/generate-latest-json.py
 
   windows:
@@ -97,10 +97,10 @@ jobs:
           } catch {}
       - name: Build binary (catches MSVC linker/resource errors)
         shell: pwsh
-        run: cargo build --bin zalux-r
-      - name: Test zalux-r
+        run: cargo build --bin za-rust
+      - name: Test za-rust
         shell: pwsh
-        run: cargo test --bin zalux-r -- --skip live
+        run: cargo test --bin za-rust -- --skip live
       - name: Test zalo-media
         shell: pwsh
         run: cargo test -p zalo-media --lib
@@ -109,7 +109,7 @@ jobs:
         run: "cargo test -p zalo-app --lib session::tests::"
       - name: Clippy
         shell: pwsh
-        run: "cargo clippy --bin zalux-r -- -D clippy::correctness -D clippy::let_underscore_future"
+        run: "cargo clippy --bin za-rust -- -D clippy::correctness -D clippy::let_underscore_future"
 
   macos:
     name: macOS (build, test, clippy)
@@ -134,9 +134,9 @@ jobs:
           fi
       - name: Build binary, test & clippy
         run: |
-          cargo build --bin zalux-r
+          cargo build --bin za-rust
           cargo test -p zalo-media --lib
-          cargo test --bin zalux-r -- --skip live
-          cargo clippy --bin zalux-r -- -D clippy::correctness -D clippy::let_underscore_future
+          cargo test --bin za-rust -- --skip live
+          cargo clippy --bin za-rust -- -D clippy::correctness -D clippy::let_underscore_future
       - name: Test session restore and logout
         run: "cargo test -p zalo-app --lib session::tests::"

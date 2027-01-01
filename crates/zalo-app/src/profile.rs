@@ -5,7 +5,7 @@
 //! - Hồ sơ mặc định (`"default"`) giữ nguyên thư mục dữ liệu gốc (`<root_data_dir>`) và khoá
 //!   OS Keyring cũ (`master_key_v1`) để tương thích ngược 100% với người dùng hiện tại.
 //! - Các hồ sơ phụ (`profile-2`, `profile-3` hoặc ID hợp lệ `[a-z0-9_-]{1,32}`) chạy dưới dạng
-//!   tiến trình độc lập (`zalux-r --profile <id>`) với thư mục dữ liệu cô lập hoàn toàn tại
+//!   tiến trình độc lập (`za-rust --profile <id>`) với thư mục dữ liệu cô lập hoàn toàn tại
 //!   `<root_data_dir>/profiles/<id>/` và namespace khoá OS Keyring riêng biệt.
 //! - Không hỗ trợ proxy riêng từng hồ sơ, giả mạo fingerprint thiết bị hay tự động hoá xuyên tài khoản;
 //!   mọi quyền mở rộng (như AI Agent Bridge trong tương lai) luôn cô lập theo từng hồ sơ (mặc định TẮT).
@@ -376,7 +376,7 @@ pub fn ensure_profile_registered(root: &Path, profile_id: &str) -> Result<Profil
 
     if reg.profiles.len() >= MAX_PROFILES {
         return Err(format!(
-            "Zalux giới hạn tối đa {MAX_PROFILES} hồ sơ trên một thiết bị."
+            "Za-Rust giới hạn tối đa {MAX_PROFILES} hồ sơ trên một thiết bị."
         ));
     }
 
@@ -564,7 +564,7 @@ pub fn acquire_live_marker(root: &Path, profile_id: &str) -> Result<(), String> 
     }
     if !acquired {
         return Err(format!(
-            "Hồ sơ '{clean}' đang chạy ở một tiến trình Zalux khác."
+            "Hồ sơ '{clean}' đang chạy ở một tiến trình Za-Rust khác."
         ));
     }
 
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn profile_data_dir_isolates_secondary_and_preserves_default() {
-        let root = PathBuf::from("/home/u/.local/share/me.zalo.lite.unofficial");
+        let root = PathBuf::from("/home/u/.local/share/io.github.kingbone2006.ZaRust");
         assert_eq!(profile_data_dir(&root, "default"), root);
         assert_eq!(
             profile_data_dir(&root, "profile-2"),

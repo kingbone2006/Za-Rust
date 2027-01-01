@@ -376,11 +376,11 @@ pub struct ShellSettings {
     pub noti_sound: String,
     /// Tên file ringtone trong sounds dir ("" = ringtone mặc định).
     pub ringtone: String,
-    /// Zalux Studio · Riêng tư: chặn gửi tín hiệu "Đang nhập…".
+    /// Za-Rust Studio · Riêng tư: chặn gửi tín hiệu "Đang nhập…".
     pub hide_typing: bool,
-    /// Zalux Studio · Riêng tư: chặn gửi tín hiệu "Đã nhận".
+    /// Za-Rust Studio · Riêng tư: chặn gửi tín hiệu "Đã nhận".
     pub hide_delivered: bool,
-    /// Zalux Studio · Riêng tư: chặn gửi tín hiệu "Đã xem".
+    /// Za-Rust Studio · Riêng tư: chặn gửi tín hiệu "Đã xem".
     pub hide_seen: bool,
     /// Bật lọc ồn micro RNNoise khi gọi thoại/video (mặc định: bật).
     #[serde(default = "default_true")]
@@ -839,7 +839,7 @@ pub fn sanitize_file_name(raw: &str) -> String {
 /// Thư mục dữ liệu app — cùng chỗ `api.rs` đặt session của zalo-app
 /// (`default_data_dir`). Không chứa secret ở lớp này.
 pub fn shell_data_dir() -> PathBuf {
-    zalo_app::default_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("zalux-r"))
+    zalo_app::default_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("za-rust"))
 }
 
 pub fn window_state_path(dir: &Path) -> PathBuf {
@@ -1001,7 +1001,7 @@ fn settings_mutex() -> &'static std::sync::Mutex<ShellSettings> {
                 .map(PathBuf::from)
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
             {
-                let desktop_path = base.join("autostart").join("zalux-r.desktop");
+                let desktop_path = base.join("autostart").join("za-rust.desktop");
                 let exists = desktop_path.is_file();
                 if st.autostart != exists {
                     st.autostart = exists;
@@ -1039,7 +1039,7 @@ fn settings_mutex() -> &'static std::sync::Mutex<ShellSettings> {
                 let plist_path = home
                     .join("Library")
                     .join("LaunchAgents")
-                    .join("io.zalux.ZaluxR.plist");
+                    .join("io.github.kingbone2006.ZaRust.plist");
                 // Đồng bộ trạng thái thật với đĩa (khớp Linux): plist bị xoá tay
                 // ngoài app thì `autostart` phản ánh `false`, plist tồn tại thì `true`.
                 let exists = plist_path.is_file();
@@ -1100,7 +1100,7 @@ pub(crate) fn linux_autostart_content(exe: &str) -> String {
         .replace('`', "\\`")
         .replace('%', "%%");
     format!(
-        "[Desktop Entry]\nType=Application\nName=Zalux\nComment=Zalo Desktop Client\nExec=\"{escaped}\" {AUTOSTART_ARG}\nTerminal=false\nCategories=Network;InstantMessaging;\nX-GNOME-Autostart-enabled=true\n"
+        "[Desktop Entry]\nType=Application\nName=Za-Rust\nComment=Zalo Desktop Client\nExec=\"{escaped}\" {AUTOSTART_ARG}\nTerminal=false\nCategories=Network;InstantMessaging;\nX-GNOME-Autostart-enabled=true\n"
     )
 }
 
@@ -1119,7 +1119,7 @@ pub(crate) fn macos_autostart_plist(exe: &str) -> String {
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
 <plist version=\"1.0\">\n\
 <dict>\n\
-  <key>Label</key><string>io.zalux.ZaluxR</string>\n\
+  <key>Label</key><string>io.github.kingbone2006.ZaRust</string>\n\
   <key>ProgramArguments</key>\n\
   <array><string>{exe_escaped}</string><string>{AUTOSTART_ARG}</string></array>\n\
   <key>RunAtLoad</key><true/>\n\
@@ -1128,7 +1128,7 @@ pub(crate) fn macos_autostart_plist(exe: &str) -> String {
     )
 }
 
-/// Đồng bộ file XDG autostart (`~/.config/autostart/zalux-r.desktop`) trên Linux.
+/// Đồng bộ file XDG autostart (`~/.config/autostart/za-rust.desktop`) trên Linux.
 /// Chỉ hồ sơ mặc định quản lý mục autostart chung để tránh các hồ sơ phụ ghi đè.
 #[cfg(target_os = "linux")]
 pub fn sync_autostart(enabled: bool) {
@@ -1141,14 +1141,14 @@ pub fn sync_autostart(enabled: bool) {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
     let Some(cfg_dir) = base else { return };
     let dir = cfg_dir.join("autostart");
-    let path = dir.join("zalux-r.desktop");
+    let path = dir.join("za-rust.desktop");
     if !enabled {
         let _ = fs::remove_file(&path);
         return;
     }
     let exe = resolved_current_exe()
         .and_then(|p| p.to_str().map(str::to_string))
-        .unwrap_or_else(|| "zalux-r".to_string());
+        .unwrap_or_else(|| "za-rust".to_string());
     let content = linux_autostart_content(&exe);
     if fs::create_dir_all(&dir).is_ok() {
         let _ = fs::write(&path, content);
@@ -1176,7 +1176,7 @@ fn query_windows_autostart_enabled() -> Option<bool> {
     if rc != ERROR_SUCCESS {
         return Some(false);
     }
-    let value_name = wide("Zalux");
+    let value_name = wide("Za-Rust");
     // Truyền `lpData = null, lpcbData = null` để chỉ kiểm tra tồn tại: không cấp buffer
     // và không bao giờ lỗi `ERROR_MORE_DATA` kể cả khi đường dẫn cài đặt rất dài.
     let rc = unsafe {
@@ -1217,14 +1217,14 @@ pub fn sync_autostart(enabled: bool) {
             return;
         };
         let quoted = windows_autostart_value(&exe.to_string_lossy());
-        cmd.args(["add", RUN_KEY, "/v", "Zalux", "/t", "REG_SZ", "/d", &quoted, "/f"]);
+        cmd.args(["add", RUN_KEY, "/v", "Za-Rust", "/t", "REG_SZ", "/d", &quoted, "/f"]);
     } else {
-        cmd.args(["delete", RUN_KEY, "/v", "Zalux", "/f"]);
+        cmd.args(["delete", RUN_KEY, "/v", "Za-Rust", "/f"]);
     }
     let _ = cmd.status();
 }
 
-/// Đồng bộ tự khởi động trên macOS qua `~/Library/LaunchAgents/io.zalux.ZaluxR.plist`.
+/// Đồng bộ tự khởi động trên macOS qua `~/Library/LaunchAgents/io.github.kingbone2006.ZaRust.plist`.
 #[cfg(target_os = "macos")]
 pub fn sync_autostart(enabled: bool) {
     if !zalo_app::profile::is_default_profile() {
@@ -1234,7 +1234,7 @@ pub fn sync_autostart(enabled: bool) {
         return;
     };
     let dir = home.join("Library").join("LaunchAgents");
-    let plist_path = dir.join("io.zalux.ZaluxR.plist");
+    let plist_path = dir.join("io.github.kingbone2006.ZaRust.plist");
     if !enabled {
         let _ = fs::remove_file(&plist_path);
         return;
@@ -2014,19 +2014,19 @@ mod tests {
 
     #[test]
     fn autostart_contents_all_carry_autostart_flag() {
-        let linux = linux_autostart_content("/usr/bin/zalux-r");
+        let linux = linux_autostart_content("/usr/bin/za-rust");
         assert!(
-            linux.contains("Exec=\"/usr/bin/zalux-r\" --autostart"),
+            linux.contains("Exec=\"/usr/bin/za-rust\" --autostart"),
             "desktop entry phải truyền --autostart: {linux}"
         );
         assert_eq!(
-            windows_autostart_value(r"C:\Apps\Zalux\zalux-r.exe"),
-            r#""C:\Apps\Zalux\zalux-r.exe" --autostart"#
+            windows_autostart_value(r"C:\Apps\Za-Rust\za-rust.exe"),
+            r#""C:\Apps\Za-Rust\za-rust.exe" --autostart"#
         );
-        let plist = macos_autostart_plist("/Applications/Zalux.app/Contents/MacOS/Zalux");
+        let plist = macos_autostart_plist("/Applications/Za-Rust.app/Contents/MacOS/Za-Rust");
         assert!(
             plist.contains(
-                "<string>/Applications/Zalux.app/Contents/MacOS/Zalux</string><string>--autostart</string>"
+                "<string>/Applications/Za-Rust.app/Contents/MacOS/Za-Rust</string><string>--autostart</string>"
             ),
             "plist phải truyền --autostart: {plist}"
         );

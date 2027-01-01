@@ -1046,7 +1046,7 @@ impl Render for ProfileModalView {
                                                 });
                                             })
                                             .child(icon(IconKind::Settings, 13.5, pal.muted))
-                                            .child(t(lang, "Thiết lập Zalux", "Zalux Settings")),
+                                            .child(t(lang, "Thiết lập Za-Rust", "Za-Rust Settings")),
                                     )
                                     .child(
                                         div()

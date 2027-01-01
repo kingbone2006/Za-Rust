@@ -2538,7 +2538,7 @@ impl ComposerView {
         let with_item = item(
             "shot-mode-with-zalux",
             IconKind::Screenshot,
-            t(lang, "Chụp kèm cửa sổ Zalux", "Capture with Zalux"),
+            t(lang, "Chụp kèm cửa sổ Za-Rust", "Capture with Za-Rust"),
             hint_with,
             false,
             cx,
@@ -2546,7 +2546,7 @@ impl ComposerView {
         let hide_item = item(
             "shot-mode-hide-zalux",
             IconKind::EyeOff,
-            t(lang, "Chụp không gồm Zalux", "Capture without Zalux"),
+            t(lang, "Chụp không gồm Za-Rust", "Capture without Za-Rust"),
             hint_hide,
             true,
             cx,

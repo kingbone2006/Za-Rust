@@ -2132,8 +2132,8 @@ impl ChatPaneView {
                     .text_color(pal.muted)
                     .child(t(
                         lang,
-                        "Hội thoại có tin nhắn mã hoá đầu cuối — Zalux chưa giữ khóa giải mã, hãy xem nội dung trên điện thoại",
-                        "This conversation has end-to-end encrypted messages — Zalux cannot decrypt them; view on your phone",
+                        "Hội thoại có tin nhắn mã hoá đầu cuối — Za-Rust chưa giữ khóa giải mã, hãy xem nội dung trên điện thoại",
+                        "This conversation has end-to-end encrypted messages — Za-Rust cannot decrypt them; view on your phone",
                     )),
             )
             .child(

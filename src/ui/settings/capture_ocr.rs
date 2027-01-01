@@ -241,7 +241,7 @@ impl SettingsModalView {
                     .flex()
                     .flex_col()
                     .child(shot_row(
-                        t(lang, "Chụp kèm Zalux", "Capture with Zalux"),
+                        t(lang, "Chụp kèm Za-Rust", "Capture with Za-Rust"),
                         &cfg.hotkeys.screenshot_with_zalux,
                         "screenshot_with_zalux",
                     ))
@@ -251,7 +251,7 @@ impl SettingsModalView {
                             .border_t_1()
                             .border_color(pal.line_soft)
                             .child(shot_row(
-                                t(lang, "Chụp ẩn Zalux", "Capture hiding Zalux"),
+                                t(lang, "Chụp ẩn Za-Rust", "Capture hiding Za-Rust"),
                                 &cfg.hotkeys.screenshot_hide_zalux,
                                 "screenshot_hide_zalux",
                             )),

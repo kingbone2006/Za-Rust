@@ -445,10 +445,10 @@ fn show(req: &NotificationRequest) {
 /// AppUserModelID cố định của Zalux trên Windows (dùng chung cho HKCU registry,
 /// shortcut Start Menu Inno Setup và Windows Toast notifications).
 #[cfg(target_os = "windows")]
-pub const WINDOWS_AUMID: &str = "me.zalux.desktop";
+pub const WINDOWS_AUMID: &str = "ZaRust.Desktop.1";
 
-/// Đăng ký AppUserModelID trong HKCU (`Software\Classes\AppUserModelId\me.zalux.desktop`)
-/// với `DisplayName = "Zalux"` + `IconUri` trỏ tới `zalux.png` và gọi
+/// Đăng ký AppUserModelID trong HKCU (`Software\Classes\AppUserModelId\ZaRust.Desktop.1`)
+/// với `DisplayName = "Za-Rust"` + `IconUri` trỏ tới `Za-Rust.png` và gọi
 /// `SetCurrentProcessExplicitAppUserModelID`. Không cần quyền quản trị, hoạt động cho cả
 /// bản cài đặt Setup lẫn bản Portable `.zip`.
 #[cfg(target_os = "windows")]
@@ -465,9 +465,10 @@ pub fn ensure_windows_aumid_registered() {
 
     let data_dir = super::window_state::shell_data_dir();
     let _ = std::fs::create_dir_all(&data_dir);
-    let icon_path = data_dir.join("zalux.png");
-    if !icon_path.is_file() {
-        let _ = std::fs::write(&icon_path, include_bytes!("../../assets/zalux.png"));
+    let icon_path = data_dir.join("Za-Rust.png");
+    let icon = include_bytes!("../../assets/Za-Rust.png");
+    if std::fs::read(&icon_path).ok().as_deref() != Some(icon.as_slice()) {
+        let _ = std::fs::write(&icon_path, icon);
     }
 
     let subkey = to_wide(&format!(
@@ -502,7 +503,7 @@ pub fn ensure_windows_aumid_registered() {
                 );
             }
         };
-        set_sz("DisplayName", "Zalux");
+        set_sz("DisplayName", "Za-Rust");
         if let Some(icon_str) = icon_path.to_str() {
             set_sz("IconUri", icon_str);
         }
@@ -527,7 +528,7 @@ fn show(req: &NotificationRequest) {
 
     let mut n = Notification::new();
     n.app_id(WINDOWS_AUMID)
-        .appname("Zalux")
+        .appname("Za-Rust")
         .summary(&req.title)
         .body(&req.body);
 
@@ -903,7 +904,7 @@ fn show(req: &NotificationRequest) {
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn show_legacy(title: &str, body: &str) {
     let _ = notify_rust::Notification::new()
-        .appname("Zalux")
+        .appname("Za-Rust")
         .summary(title)
         .body(body)
         .show();
@@ -1027,7 +1028,7 @@ pub fn notify_incoming_call(call_id: String, caller: String, video: bool, is_gro
             );
             let mut n = notify_rust::Notification::new();
             n.app_id(WINDOWS_AUMID);
-            n.appname("Zalux").summary(&title).body(body);
+            n.appname("Za-Rust").summary(&title).body(body);
             if let Ok(handle) = n.show() {
                 let _ = handle.wait_for_response(|resp: &notify_rust::NotificationResponse| {
                     if matches!(
@@ -1064,7 +1065,7 @@ pub fn notify_incoming_call(call_id: String, caller: String, video: bool, is_gro
                 "Open the floating call window to answer or decline.",
             );
             let _ = notify_rust::Notification::new()
-                .appname("Zalux")
+                .appname("Za-Rust")
                 .summary(&title)
                 .body(body)
                 .show();

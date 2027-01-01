@@ -226,7 +226,7 @@ pub(super) fn show(notice: &Notice<'_>, target: Target) -> Option<u32> {
     let actions: Vec<&str> = notice.actions.iter().flat_map(|(k, l)| [*k, *l]).collect();
     let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
     hints.insert("category", Variant::from(notice.category));
-    hints.insert("desktop-entry", Variant::from("zalux-r"));
+    hints.insert("desktop-entry", Variant::from("za-rust"));
     if notice.critical {
         hints.insert("urgency", Variant::U8(2));
     }
@@ -240,7 +240,7 @@ pub(super) fn show(notice: &Notice<'_>, target: Target) -> Option<u32> {
             Some(IFACE),
             "Notify",
             &(
-                "Zalux",
+                "Za-Rust",
                 notice.replaces_id,
                 "",
                 notice.summary,

@@ -139,8 +139,8 @@ pub fn probe_tooltip(status: HotkeyProbeStatus, lang: crate::i18n::Lang) -> &'st
         ),
         HotkeyProbeStatus::ConflictInternal => t(
             lang,
-            "Trùng với một phím tắt khác trong Zalux",
-            "Conflicts with another Zalux shortcut",
+            "Trùng với một phím tắt khác trong Za-Rust",
+            "Conflicts with another Za-Rust shortcut",
         ),
     }
 }

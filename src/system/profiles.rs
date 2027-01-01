@@ -72,13 +72,13 @@ pub fn install_media_handoff_hook() {
     });
 }
 
-/// Khởi chạy một tiến trình Zalux độc lập cho `profile_id` (`zalux-r --profile <id>`).
+/// Khởi chạy một tiến trình Zalux độc lập cho `profile_id` (`za-rust --profile <id>`).
 pub fn spawn_profile_process(profile_id: &str) -> Result<(), String> {
     let clean = validate_profile_id(profile_id)?;
     // AppImage trên Linux: `current_exe()` trỏ file tạm đã giải nén → dùng
     // `resolved_current_exe()` (ưu tiên `$APPIMAGE`) để tiến trình con tồn tại lâu dài.
     let exe = super::window_state::resolved_current_exe()
-        .ok_or_else(|| "không xác định binary zalux-r".to_string())?;
+        .ok_or_else(|| "không xác định binary za-rust".to_string())?;
     let mut cmd = Command::new(exe);
     if clean != DEFAULT_PROFILE_ID {
         cmd.arg("--profile").arg(&clean);
@@ -376,16 +376,16 @@ mod tests {
 
     #[test]
     fn cli_profile_arg_supports_space_and_equals_forms() {
-        assert_eq!(parse_profile_arg_from(["zalux-r"]).unwrap(), None);
+        assert_eq!(parse_profile_arg_from(["za-rust"]).unwrap(), None);
         assert_eq!(
-            parse_profile_arg_from(["zalux-r", "--profile", "work"]).unwrap(),
+            parse_profile_arg_from(["za-rust", "--profile", "work"]).unwrap(),
             Some("work".to_string())
         );
         assert_eq!(
-            parse_profile_arg_from(["zalux-r", "--profile=Profile-2"]).unwrap(),
+            parse_profile_arg_from(["za-rust", "--profile=Profile-2"]).unwrap(),
             Some("profile-2".to_string())
         );
-        assert!(parse_profile_arg_from(["zalux-r", "--profile"]).is_err());
-        assert!(parse_profile_arg_from(["zalux-r", "--profile", "../bad"]).is_err());
+        assert!(parse_profile_arg_from(["za-rust", "--profile"]).is_err());
+        assert!(parse_profile_arg_from(["za-rust", "--profile", "../bad"]).is_err());
     }
 }

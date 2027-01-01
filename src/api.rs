@@ -31,7 +31,7 @@ static SHARED: OnceLock<Shared> = OnceLock::new();
 fn shared() -> &'static Shared {
     SHARED.get_or_init(|| {
         let dir =
-            zalo_app::default_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("zalux-r"));
+            zalo_app::default_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("za-rust"));
         let (tx, rx) = unbounded_channel();
         let shell_tx = tx.clone();
         let core = AppCore::new(dir, tx).expect("khoi tao AppCore that bai");
@@ -7733,7 +7733,7 @@ fn noto_extra_candidates(filename: &str) -> Vec<std::path::PathBuf> {
         let mut depth = 0;
         while let Some(d) = dir {
             out.push(d.join("ui/assets").join(filename));
-            out.push(d.join("share/zalux-r/ui/assets").join(filename));
+            out.push(d.join("share/za-rust/ui/assets").join(filename));
             dir = d.parent();
             depth += 1;
             if depth >= 6 {
@@ -8522,7 +8522,7 @@ fn map_candidates() -> Vec<std::path::PathBuf> {
         if let Some(d) = exe.parent() {
             out.push(d.join("ui/assets/emoji-map.json"));
             if let Some(p) = d.parent() {
-                out.push(p.join("share/zalux-r/ui/assets/emoji-map.json"));
+                out.push(p.join("share/za-rust/ui/assets/emoji-map.json"));
                 out.push(p.join("ui/assets/emoji-map.json"));
             }
         }

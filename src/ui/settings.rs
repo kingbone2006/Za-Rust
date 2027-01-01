@@ -367,7 +367,7 @@ fn is_redundant_release_heading(
     let is_decorative = |tok: &str| {
         matches!(
             tok,
-            "zalux" | "release" | "releases" | "phiên" | "bản" | "version" | "v" | "changelog"
+            "za" | "rust" | "zalux" | "release" | "releases" | "phiên" | "bản" | "version" | "v" | "changelog"
         ) || (tok.len() == 4 && tok.bytes().all(|b| b.is_ascii_digit()))
             || (tok.len() == 2 && tok.bytes().all(|b| b.is_ascii_digit()))
     };
@@ -3987,8 +3987,8 @@ impl SettingsModalView {
                 ),
                 t(
                     lang,
-                    "Vẫn bắn thông báo khi Zalux đang hiện phía trước",
-                    "Send alerts even when Zalux is in foreground",
+                    "Vẫn bắn thông báo khi Za-Rust đang hiện phía trước",
+                    "Send alerts even when Za-Rust is in foreground",
                 ),
                 cfg.notify_when_focused,
                 !cfg.notifications,
@@ -4439,8 +4439,8 @@ impl SettingsModalView {
             } else {
                 t(
                     lang,
-                    "Bảo vệ Zalux bằng mã PIN, lưu cục bộ trên thiết bị này.",
-                    "Protect Zalux with a PIN stored locally on this device.",
+                    "Bảo vệ Za-Rust bằng mã PIN, lưu cục bộ trên thiết bị này.",
+                    "Protect Za-Rust with a PIN stored locally on this device.",
                 )
             };
             let icon_badge = |kind: IconKind, size: f32| {
@@ -4565,8 +4565,8 @@ impl SettingsModalView {
                                         .text_color(pal.muted)
                                         .child(t(
                                             lang,
-                                            "Khoá khi không thao tác trong Zalux",
-                                            "Lock after inactivity in Zalux",
+                                            "Khoá khi không thao tác trong Za-Rust",
+                                            "Lock after inactivity in Za-Rust",
                                         )),
                                 ),
                         )
@@ -4707,8 +4707,8 @@ impl SettingsModalView {
                     .text_color(pal.text2)
                     .child(t(
                         lang,
-                        "Các tuỳ chọn trên chỉ áp dụng cục bộ trong Zalux trên máy tính, không đổi cài đặt Zalo điện thoại.",
-                        "The shields above apply locally inside Zalux on desktop without modifying your Zalo mobile settings.",
+                        "Các tuỳ chọn trên chỉ áp dụng cục bộ trong Za-Rust trên máy tính, không đổi cài đặt Zalo điện thoại.",
+                        "The shields above apply locally inside Za-Rust on desktop without modifying your Zalo mobile settings.",
                     )),
             );
 
@@ -6237,7 +6237,7 @@ impl SettingsModalView {
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(pal.text)
                                             .whitespace_nowrap()
-                                            .child("Zalux"),
+                                            .child("Za-Rust"),
                                     )
                                     .child(pill_badge(cur_ver.clone(), pal.surface3, pal.text2))
                                     .when_some(latest_ver_raw.clone(), |el, lv| {
@@ -6391,8 +6391,8 @@ impl SettingsModalView {
                 ),
                 t(
                     lang,
-                    "Tự mở Zalux khi bạn đăng nhập máy tính",
-                    "Launch Zalux automatically when you sign in",
+                    "Tự mở Za-Rust khi bạn đăng nhập máy tính",
+                    "Launch Za-Rust automatically when you sign in",
                 ),
                 cfg.autostart,
                 false,
@@ -6439,7 +6439,7 @@ impl SettingsModalView {
                 t(
                     lang,
                     "Tắt tuỳ chọn này để bấm nút X thoát hẳn ứng dụng",
-                    "Turn off to quit Zalux completely when closing the window",
+                    "Turn off to quit Za-Rust completely when closing the window",
                 ),
                 cfg.minimize_to_tray,
                 false,
@@ -6584,8 +6584,8 @@ impl SettingsModalView {
                     .text_center()
                     .child(t(
                         lang,
-                        "Zalux là dự án độc lập, không liên kết với VNG / Zalo.",
-                        "Zalux is an independent project, not affiliated with VNG / Zalo.",
+                        "Za-Rust là dự án độc lập, không liên kết với VNG / Zalo.",
+                        "Za-Rust is an independent project, not affiliated with VNG / Zalo.",
                     )),
             );
 
@@ -6614,8 +6614,8 @@ impl SettingsModalView {
                     ),
                     t(
                         lang,
-                        "Tự mở Zalux khi bạn đăng nhập máy tính",
-                        "Launch Zalux automatically when you sign in",
+                        "Tự mở Za-Rust khi bạn đăng nhập máy tính",
+                        "Launch Za-Rust automatically when you sign in",
                     ),
                     cfg.autostart,
                     false,
@@ -6662,7 +6662,7 @@ impl SettingsModalView {
                     t(
                         lang,
                         "Tắt tuỳ chọn này để bấm nút X thoát hẳn ứng dụng",
-                        "Turn off to quit Zalux completely when closing the window",
+                        "Turn off to quit Za-Rust completely when closing the window",
                     ),
                     cfg.minimize_to_tray,
                     false,
@@ -6846,8 +6846,8 @@ impl SettingsModalView {
                         .whitespace_nowrap()
                         .child(t(
                             lang,
-                            "Zalux là dự án độc lập, không liên kết với VNG / Zalo.",
-                            "Zalux is an independent project, not affiliated with VNG / Zalo.",
+                            "Za-Rust là dự án độc lập, không liên kết với VNG / Zalo.",
+                            "Za-Rust is an independent project, not affiliated with VNG / Zalo.",
                         )),
                 )
                 .child(
@@ -7643,7 +7643,7 @@ impl Render for SettingsModalView {
                             .text_color(pal.text)
                             .whitespace_nowrap()
                             .truncate()
-                            .child(t(lang, "Thiết lập Zalux", "Zalux Settings")),
+                            .child(t(lang, "Thiết lập Za-Rust", "Za-Rust Settings")),
                     ),
             )
             .child(
@@ -8609,14 +8609,14 @@ mod tests {
     fn release_markdown_filters_duplicate_version_headings() {
         let tag = "v1.3.1";
         let ver = "1.3.1";
-        let title = "Zalux v1.3.1";
+        let title = "Za-Rust v1.3.1";
         for heading in [
-            "Zalux v1.3.1",
+            "Za-Rust v1.3.1",
             "v1.3.1",
             "1.3.1",
             "Release v1.3.1",
             "Phiên bản 1.3.1",
-            "**Zalux v1.3.1**",
+            "**Za-Rust v1.3.1**",
             "[v1.3.1] - 2026-12-20",
             "v1.3.1 (2026-12-20)",
         ] {

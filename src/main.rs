@@ -119,9 +119,9 @@ fn open_main_window(
         WindowBounds::Windowed(bounds)
     };
     let initial_title = if logged_in && !me_name.is_empty() {
-        format!("Zalux - {me_name}")
+        format!("Za-Rust - {me_name}")
     } else {
-        "Zalux".to_string()
+        "Za-Rust".to_string()
     };
 
     let opts = WindowOptions {
@@ -134,7 +134,7 @@ fn open_main_window(
         show: !selftest::is_headless_self_test(),
         is_resizable: true,
         is_minimizable: true,
-        app_id: Some("zalux-r".to_string()),
+        app_id: Some("za-rust".to_string()),
         window_min_size: Some(ui::zoom::unscaled_window_size(boot_win.min_w, boot_win.min_h)),
         window_decorations: Some(WindowDecorations::Server),
         icon,
@@ -356,14 +356,14 @@ fn sync_lightbox_window(
         let opts = WindowOptions {
             window_bounds: Some(window_bounds),
             titlebar: Some(TitlebarOptions {
-                title: Some("Zalux".into()),
+                title: Some("Za-Rust".into()),
                 ..Default::default()
             }),
             focus: true,
             show: true,
             is_resizable: true,
             is_minimizable: true,
-            app_id: Some("zalux-r-lightbox".to_string()),
+            app_id: Some("za-rust-lightbox".to_string()),
             window_min_size: Some(ui::zoom::unscaled_window_size(960.0, 640.0)),
             ..Default::default()
         };
@@ -612,7 +612,7 @@ fn install_lightbox_window_sync(
 }
 
 /// Đồng bộ cửa sổ editor chụp màn hình toàn màn hình theo `store.screenshot_session`:
-/// mở cửa sổ `zalux-r-screenshot` chứa `ScreenshotEditorView` khi có phiên,
+/// mở cửa sổ `za-rust-screenshot` chứa `ScreenshotEditorView` khi có phiên,
 /// đóng cửa sổ khi phiên kết thúc. Đóng cửa sổ (nút X/hệ thống) luôn gọi
 /// `close_screenshot_session` để khôi phục cửa sổ chính nếu chụp ẩn Zalux.
 fn sync_screenshot_window(
@@ -645,7 +645,7 @@ fn sync_screenshot_window(
                 is_resizable: false,
                 is_minimizable: false,
                 display_id: session.target_display_id,
-                app_id: Some("zalux-r-screenshot".to_string()),
+                app_id: Some("za-rust-screenshot".to_string()),
                 ..Default::default()
             };
             let store_entity = store.clone();
@@ -817,7 +817,7 @@ fn configure_vulkan_icd() {
     if std::env::args_os().any(|arg| arg == "--lavapipe") {
         let Some(path) = lavapipe_icd(&VULKAN_ICD_DIRS) else {
             eprintln!(
-                "Zalux: không tìm thấy Mesa Lavapipe (lvp_icd*.json). \
+                "Za-Rust: không tìm thấy Mesa Lavapipe (lvp_icd*.json). \
                  Hãy cài driver Vulkan của Mesa hoặc chạy lại không kèm --lavapipe."
             );
             std::process::exit(1);
@@ -884,7 +884,7 @@ fn rotate_log_if_oversized(log_path: &std::path::Path, max_bytes: u64) {
 }
 
 /// Bỏ qua `SIGPIPE` và chuyển hướng `stdout`/`stderr` sang tệp log quay vòng an toàn
-/// (`~/.local/share/me.zalo.lite.unofficial/app.log`, xoay khi >= 2 MB, fallback `/dev/null`).
+/// (`~/.local/share/io.github.kingbone2006.ZaRust/app.log`, xoay khi >= 2 MB, fallback `/dev/null`).
 /// Tránh tuyệt đối lỗi `EIO` / `EPIPE` làm `eprintln!` panic chết task WS/sync khi
 /// terminal hoặc PTY mẹ bị đóng. Đặt `ZALUX_STDERR=1` để giữ nguyên đầu ra terminal.
 #[cfg(unix)]
@@ -934,7 +934,7 @@ fn configure_safe_stdio_log() {
         });
 
     if let Some(mut file) = target_file {
-        let _ = writeln!(file, "\n--- zalux-r start pid={} ---", std::process::id());
+        let _ = writeln!(file, "\n--- za-rust start pid={} ---", std::process::id());
         let fd = file.as_raw_fd();
         unsafe {
             let _ = dup2(fd, 1);
@@ -987,7 +987,7 @@ fn main() {
     // Khởi tạo hồ sơ cô lập (`--profile <id>`, tối đa 3 hồ sơ) NGAY TỪ ĐẦU trước khi mở log,
     // single-instance, OS Keyring hay SQLCipher DB để đảm bảo cô lập tuyệt đối 100%.
     if let Err(err) = system::profiles::init_from_cli_args() {
-        eprintln!("Zalux: {err}");
+        eprintln!("Za-Rust: {err}");
         std::process::exit(1);
     }
     system::profiles::install_media_handoff_hook();
@@ -1089,13 +1089,13 @@ fn main() {
     let _tokio_guard = app::tokio_rt().enter();
     // Tránh thư viện notification hỏi macOS tìm ứng dụng không tồn tại "use_default".
     #[cfg(target_os = "macos")]
-    let _ = notify_rust::set_application("io.zalux.ZaluxR");
+    let _ = notify_rust::set_application("io.github.kingbone2006.ZaRust");
     system::notification::install_delegate();
     system::SystemManager::install(api::events_tx());
 
     let boot_win = system::startup_window_plan();
     let custom_font = ui::theme::custom_font::startup_font();
-    let app_icon = image::load_from_memory(include_bytes!("../assets/zalux.png"))
+    let app_icon = image::load_from_memory(include_bytes!("../assets/Za-Rust.png"))
         .ok()
         .map(|im| Arc::new(im.to_rgba8()));
 
@@ -1214,10 +1214,10 @@ fn main() {
                 KeyBinding::new("ctrl-cmd-f", ToggleActiveWindowFullScreen, None),
             ]);
             cx.set_menus(vec![
-                Menu::new("Zalux").items([
+                Menu::new("Za-Rust").items([
                     MenuItem::action("Settings…", OpenSettings),
                     MenuItem::separator(),
-                    MenuItem::action("Quit Zalux", QuitNow),
+                    MenuItem::action("Quit Za-Rust", QuitNow),
                 ]),
                 Menu::new("Edit").items([
                     MenuItem::os_action("Undo", gpui_component::input::Undo, OsAction::Undo),

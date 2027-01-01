@@ -1,8 +1,8 @@
 //! Cơ chế chống mở trùng ứng dụng theo từng hồ sơ (per-profile single-instance guard + IPC)
 //! thuần Rust đa nền tảng:
 //! - **Linux / macOS:** Unix domain socket cục bộ riêng theo từng hồ sơ:
-//!   - `"default"`: `<runtime_or_root_dir>/zalux-r.sock` (tương thích ngược 100%)
-//!   - `<id>`: `<runtime_or_root_dir>/zalux-r-<id>.sock`
+//!   - `"default"`: `<runtime_or_root_dir>/za-rust.sock` (tương thích ngược 100%)
+//!   - `<id>`: `<runtime_or_root_dir>/za-rust-<id>.sock`
 //!   - Hỗ trợ lệnh `SHOW`, `QUIT` và `RELEASE_CAMERA` giữa các cửa sổ Zalux.
 //! - **Windows:** Win32 Named Mutex + 3 Named Events (`SHOW`, `QUIT`, `RELEASE_CAMERA`)
 //!   tách namespace theo từng hồ sơ.
@@ -98,13 +98,13 @@ impl Drop for InstanceGuard {
     }
 }
 
-/// Tên tệp socket Unix cho từng hồ sơ (`default` giữ nguyên `zalux-r.sock`).
+/// Tên tệp socket Unix cho từng hồ sơ (`default` giữ nguyên `za-rust.sock`).
 pub fn unix_socket_filename(profile_id: &str) -> String {
     let clean = profile_id.trim();
     if clean.is_empty() || clean == DEFAULT_PROFILE_ID {
-        "zalux-r.sock".to_string()
+        "za-rust.sock".to_string()
     } else {
-        format!("zalux-r-{clean}.sock")
+        format!("za-rust-{clean}.sock")
     }
 }
 
@@ -141,7 +141,7 @@ fn uid_tag() -> String {
 }
 
 /// Thư mục IPC riêng theo UID trong thư mục tạm hệ thống (mode `0700` trên Unix),
-/// thay fallback `/tmp/zalux-r` dùng chung trước đây.
+/// thay fallback `/tmp/za-rust` dùng chung trước đây.
 #[cfg(unix)]
 fn private_ipc_temp_dir() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("zalux-{}", uid_tag()));
@@ -190,17 +190,17 @@ pub fn windows_sync_names(profile_id: &str) -> (String, String, String, String) 
     let clean = profile_id.trim();
     if clean.is_empty() || clean == DEFAULT_PROFILE_ID {
         (
-            "Local\\ZaluxSingleInstanceMutex_v1".to_string(),
-            "Local\\ZaluxShowMainEvent_v1".to_string(),
-            "Local\\ZaluxQuitEvent_v1".to_string(),
-            "Local\\ZaluxReleaseCamEvent_v1".to_string(),
+            "Local\\ZaRustSingleInstanceMutex_v1".to_string(),
+            "Local\\ZaRustShowMainEvent_v1".to_string(),
+            "Local\\ZaRustQuitEvent_v1".to_string(),
+            "Local\\ZaRustReleaseCamEvent_v1".to_string(),
         )
     } else {
         (
-            format!("Local\\ZaluxSingleInstanceMutex_v1_{clean}"),
-            format!("Local\\ZaluxShowMainEvent_v1_{clean}"),
-            format!("Local\\ZaluxQuitEvent_v1_{clean}"),
-            format!("Local\\ZaluxReleaseCamEvent_v1_{clean}"),
+            format!("Local\\ZaRustSingleInstanceMutex_v1_{clean}"),
+            format!("Local\\ZaRustShowMainEvent_v1_{clean}"),
+            format!("Local\\ZaRustQuitEvent_v1_{clean}"),
+            format!("Local\\ZaRustReleaseCamEvent_v1_{clean}"),
         )
     }
 }
@@ -610,9 +610,9 @@ fn acquire_windows(profile_id: &str, link: Option<&str>) -> Option<InstanceGuard
     let ev_rel_cam = unsafe { CreateEventW(ptr::null(), 0, 0, rel_cam_name.as_ptr()) };
     // Event dừng riêng để `Drop` signal + join luồng IPC trước khi đóng handle.
     let stop_name_s = if profile_id.is_empty() || profile_id == DEFAULT_PROFILE_ID {
-        "Local\\ZaluxIpcStopEvent_v1".to_string()
+        "Local\\ZaRustIpcStopEvent_v1".to_string()
     } else {
-        format!("Local\\ZaluxIpcStopEvent_v1_{profile_id}")
+        format!("Local\\ZaRustIpcStopEvent_v1_{profile_id}")
     };
     let stop_name = to_wide(&stop_name_s);
     let ev_stop = unsafe { CreateEventW(ptr::null(), 0, 0, stop_name.as_ptr()) };
@@ -673,15 +673,15 @@ mod tests {
 
     #[test]
     fn socket_and_mutex_names_isolate_profiles_and_preserve_default() {
-        assert_eq!(unix_socket_filename("default"), "zalux-r.sock");
-        assert_eq!(unix_socket_filename("profile-2"), "zalux-r-profile-2.sock");
-        assert_eq!(unix_socket_filename("work"), "zalux-r-work.sock");
+        assert_eq!(unix_socket_filename("default"), "za-rust.sock");
+        assert_eq!(unix_socket_filename("profile-2"), "za-rust-profile-2.sock");
+        assert_eq!(unix_socket_filename("work"), "za-rust-work.sock");
 
         let (m0, s0, q0, r0) = windows_sync_names("default");
-        assert_eq!(m0, "Local\\ZaluxSingleInstanceMutex_v1");
-        assert_eq!(s0, "Local\\ZaluxShowMainEvent_v1");
-        assert_eq!(q0, "Local\\ZaluxQuitEvent_v1");
-        assert_eq!(r0, "Local\\ZaluxReleaseCamEvent_v1");
+        assert_eq!(m0, "Local\\ZaRustSingleInstanceMutex_v1");
+        assert_eq!(s0, "Local\\ZaRustShowMainEvent_v1");
+        assert_eq!(q0, "Local\\ZaRustQuitEvent_v1");
+        assert_eq!(r0, "Local\\ZaRustReleaseCamEvent_v1");
 
         let (m2, s2, q2, r2) = windows_sync_names("profile-2");
         assert_ne!(m0, m2);
@@ -695,7 +695,7 @@ mod tests {
     fn extract_group_invite_cli_arg_finds_first_group_link() {
         assert_eq!(
             extract_group_invite_cli_arg([
-                "zalux-r",
+                "za-rust",
                 "--autostart",
                 "https://zalo.me/g/abc123",
                 "https://example.com/other",
@@ -703,7 +703,7 @@ mod tests {
             Some("https://zalo.me/g/abc123".into())
         );
         assert_eq!(
-            extract_group_invite_cli_arg(["zalux-r", "zalo.me/g/raw9?from=chat"]),
+            extract_group_invite_cli_arg(["za-rust", "zalo.me/g/raw9?from=chat"]),
             Some("https://zalo.me/g/raw9".into())
         );
         assert_eq!(
@@ -750,11 +750,11 @@ mod tests {
         // Base ngắn: giữ nguyên đường dẫn tương thích cũ.
         assert_eq!(
             unix_socket_path_with_base(std::path::Path::new("/tmp"), "profile-2"),
-            std::path::PathBuf::from("/tmp/zalux-r-profile-2.sock")
+            std::path::PathBuf::from("/tmp/za-rust-profile-2.sock")
         );
         assert_eq!(
             unix_socket_path_with_base(std::path::Path::new("/tmp"), "default"),
-            std::path::PathBuf::from("/tmp/zalux-r.sock")
+            std::path::PathBuf::from("/tmp/za-rust.sock")
         );
     }
 

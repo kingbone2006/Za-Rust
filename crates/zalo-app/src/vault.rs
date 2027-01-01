@@ -23,14 +23,14 @@ use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
-const KEYRING_SERVICE_BASE: &str = "me.zalo.lite.unofficial";
+const KEYRING_SERVICE_BASE: &str = "io.github.kingbone2006.ZaRust";
 const MASTER_KEY_USER_BASE: &str = "master_key_v1";
 const HKDF_SALT: &[u8] = b"zalux-r-vault-v1";
 const ARGON2_PREFIX: &str = "argon2id$";
 
 /// Namespace dịch vụ OS Keyring tách riêng theo từng hồ sơ:
-/// - `"default"` giữ nguyên `"me.zalo.lite.unofficial"` (tương thích ngược 100%).
-/// - Hồ sơ phụ dùng `"me.zalo.lite.unofficial.profile.<id>"`.
+/// - `"default"` giữ nguyên `"io.github.kingbone2006.ZaRust"` (tương thích ngược 100%).
+/// - Hồ sơ phụ dùng `"io.github.kingbone2006.ZaRust.profile.<id>"`.
 pub fn keyring_service_for_profile(profile_id: &str) -> String {
     let clean = profile_id.trim();
     if clean.is_empty() || clean.eq_ignore_ascii_case(crate::profile::DEFAULT_PROFILE_ID) {
@@ -586,17 +586,17 @@ mod tests {
 
     #[test]
     fn keyring_namespace_is_isolated_per_profile_and_preserves_default() {
-        assert_eq!(keyring_service_for_profile("default"), "me.zalo.lite.unofficial");
+        assert_eq!(keyring_service_for_profile("default"), "io.github.kingbone2006.ZaRust");
         assert_eq!(master_key_user_for_profile("default"), "master_key_v1");
         // Không phân biệt hoa thường với hồ sơ mặc định (Wave B1 LOW-04).
-        assert_eq!(keyring_service_for_profile("DEFAULT"), "me.zalo.lite.unofficial");
-        assert_eq!(keyring_service_for_profile("Default"), "me.zalo.lite.unofficial");
+        assert_eq!(keyring_service_for_profile("DEFAULT"), "io.github.kingbone2006.ZaRust");
+        assert_eq!(keyring_service_for_profile("Default"), "io.github.kingbone2006.ZaRust");
         assert_eq!(master_key_user_for_profile("DEFAULT"), "master_key_v1");
         assert_eq!(master_key_user_for_profile("DeFaUlT"), "master_key_v1");
 
         assert_eq!(
             keyring_service_for_profile("profile-2"),
-            "me.zalo.lite.unofficial.profile.profile-2"
+            "io.github.kingbone2006.ZaRust.profile.profile-2"
         );
         assert_eq!(master_key_user_for_profile("profile-2"), "master_key_v1.profile-2");
 

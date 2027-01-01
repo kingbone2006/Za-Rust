@@ -85,7 +85,7 @@ pub async fn ensure_model_installed() -> Result<PathBuf, String> {
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(45))
-        .user_agent(concat!("Zalux/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Za-Rust/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("lỗi khởi tạo HTTP tải mô hình: {e}"))?;
 

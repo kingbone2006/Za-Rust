@@ -36,7 +36,7 @@ pub fn sounds_dir() -> PathBuf {
             .map(PathBuf::from)
             .filter(|p| !p.as_os_str().is_empty())
         {
-            return p.join("zalux").join("sounds");
+            return p.join("za-rust").join("sounds");
         }
     }
     #[cfg(target_os = "macos")]
@@ -44,14 +44,14 @@ pub fn sounds_dir() -> PathBuf {
         return dirs_home()
             .join("Library")
             .join("Application Support")
-            .join("zalux")
+            .join("za-rust")
             .join("sounds");
     }
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| dirs_home().join(".local").join("share"));
-    base.join("zalux").join("sounds")
+    base.join("za-rust").join("sounds")
 }
 
 /// Thư mục cấu hình người dùng của ứng dụng (hỗ trợ ghi đè qua biến môi trường khi test).
@@ -70,7 +70,7 @@ pub fn call_engine_config_dir() -> PathBuf {
         .filter(|s| !s.trim().is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| dirs_home().join(".config"));
-    for name in ["ZaloData", "Zalo", "Zalux"] {
+    for name in ["ZaloData", "Zalo", "Za-Rust"] {
         let cand = base.join(name);
         if cand.is_dir() {
             return cand;
@@ -492,7 +492,7 @@ fn player_args(
             }
             .into(),
             "-P".into(),
-            "application.name=Zalux".into(),
+            "application.name=Za-Rust".into(),
             sep.into(),
             path,
         ],
@@ -1203,7 +1203,7 @@ pub fn prepare(dir: &Path) {
 }
 
 pub const PLACEHOLDER_README: &str = "\
-Zalux sounds
+Za-Rust sounds
 ============
 Thả các file âm thanh vào thư mục này (tên không dấu cách đặc biệt, chỉ
 a-z 0-9 . _ - space, tối đa 128 ký tự):
@@ -1473,7 +1473,7 @@ mod tests {
             let pw = player_args("pw-play", p, role);
             assert!(pw.contains(&OsString::from(expect_role)), "{role:?}: {pw:?}");
             assert!(pw.contains(&OsString::from("-P")));
-            assert!(pw.contains(&OsString::from("application.name=Zalux")));
+            assert!(pw.contains(&OsString::from("application.name=Za-Rust")));
             assert_eq!(*pw.last().unwrap(), OsString::from("/x/noti.wav"));
         }
         // Đường dẫn bắt đầu bằng `-` phải đứng sau `--` (ffplay: sau `-i`)

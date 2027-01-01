@@ -108,7 +108,7 @@ fn pulse_playback_args(output: &str) -> Vec<&str> {
     if output != "default" {
         args.extend(["-device", output]);
     }
-    args.push("Zalux");
+    args.push("Za-Rust");
     args
 }
 
@@ -260,8 +260,8 @@ context.modules = [
         audio.channels = 1
         audio.position = [ MONO ]
         capture.props  = { node.name = "@TAG@.capture" node.passive = true node.force-quantum = 256 @MIC@ }
-        source.props   = { node.name = "@TAG@_source" node.description = "Zalux call microphone (AEC)" node.force-quantum = 256 priority.session = 0 priority.driver = 0 }
-        sink.props     = { node.name = "@TAG@_sink" node.description = "Zalux call speaker (AEC reference)" node.force-quantum = 256 priority.session = 0 priority.driver = 0 }
+        source.props   = { node.name = "@TAG@_source" node.description = "Za-Rust call microphone (AEC)" node.force-quantum = 256 priority.session = 0 priority.driver = 0 }
+        sink.props     = { node.name = "@TAG@_sink" node.description = "Za-Rust call speaker (AEC reference)" node.force-quantum = 256 priority.session = 0 priority.driver = 0 }
         playback.props = { node.name = "@TAG@.playback" node.passive = true node.force-quantum = 256 @SPEAKER@ }
       }
     }
@@ -2731,7 +2731,7 @@ mod tests {
     fn playback_targets_the_chosen_sink() {
         let named = pulse_playback_args("headset_sink");
         assert!(named.windows(2).any(|w| w == ["-device", "headset_sink"]));
-        assert_eq!(named.last(), Some(&"Zalux"));
+        assert_eq!(named.last(), Some(&"Za-Rust"));
         assert!(!pulse_playback_args("default").contains(&"-device"));
     }
 

@@ -9936,7 +9936,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "zalux-r"
+name = "za-rust"
 version = "1.6.1"
 dependencies = [
  "ab_glyph",

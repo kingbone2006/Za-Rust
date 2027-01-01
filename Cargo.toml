@@ -9,13 +9,13 @@ exclude = [
 ]
 
 [package]
-name = "zalux-r"
+name = "za-rust"
 version = "1.6.1"
 edition = "2021"
-description = "Zalux Rush - native desktop client for Zalo"
+description = "Za-Rust - native desktop client for Zalo"
 license = "GPL-3.0-only"
 authors = ["Zalux Contributors"]
-repository = "https://github.com/todo-laterx/zalux-r"
+repository = "https://github.com/kingbone2006/Za-Rust"
 
 [dependencies]
 mimalloc = { version = "0.1", default-features = false, features = ["no_thp"] }
@@ -103,31 +103,31 @@ windows-sys = { version = "0.61", features = [
 embed-resource = "3.0"
 
 [package.metadata.deb]
-name = "zalux-r"
-maintainer = "Zalux Contributors"
+name = "za-rust"
+maintainer = "Za-Rust Contributors"
 section = "net"
 priority = "optional"
 depends = "$auto, libvulkan1, libwayland-client0, libxkbcommon0"
 recommends = "ffmpeg"
 extended-description = """\
-Zalux Rush is a native GPU-accelerated Rust desktop client for Zalo built with GPUI, \
+Za-Rust is a native GPU-accelerated Rust desktop client for Zalo built with GPUI, \
 supporting smooth native rendering, 1-1 & group audio/video calls, sync-v2 history, \
 ZStyle/RTF messages, interactive polls, and floating incoming call alerts."""
 assets = [
-    ["target/release/zalux-r", "usr/bin/zalux-r", "755"],
-    ["packaging/linux/zalux-r.desktop", "usr/share/applications/zalux-r.desktop", "644"],
-    ["packaging/linux/io.zalux.ZaluxR.metainfo.xml", "usr/share/metainfo/io.zalux.ZaluxR.metainfo.xml", "644"],
-    ["packaging/linux/io.zalux.ZaluxR.policy", "usr/share/polkit-1/actions/io.zalux.ZaluxR.policy", "644"],
-    ["assets/zalux.png", "usr/share/icons/hicolor/256x256/apps/zalux-r.png", "644"],
+    ["target/release/za-rust", "usr/bin/za-rust", "755"],
+    ["packaging/linux/za-rust.desktop", "usr/share/applications/za-rust.desktop", "644"],
+    ["packaging/linux/io.github.kingbone2006.ZaRust.metainfo.xml", "usr/share/metainfo/io.github.kingbone2006.ZaRust.metainfo.xml", "644"],
+    ["packaging/linux/io.github.kingbone2006.ZaRust.policy", "usr/share/polkit-1/actions/io.github.kingbone2006.ZaRust.policy", "644"],
+    ["assets/Za-Rust.png", "usr/share/icons/hicolor/256x256/apps/za-rust.png", "644"],
 ]
 
 [package.metadata.generate-rpm]
 assets = [
-    { source = "target/release/zalux-r", dest = "/usr/bin/zalux-r", mode = "755" },
-    { source = "packaging/linux/zalux-r.desktop", dest = "/usr/share/applications/zalux-r.desktop", mode = "644" },
-    { source = "packaging/linux/io.zalux.ZaluxR.metainfo.xml", dest = "/usr/share/metainfo/io.zalux.ZaluxR.metainfo.xml", mode = "644" },
-    { source = "packaging/linux/io.zalux.ZaluxR.policy", dest = "/usr/share/polkit-1/actions/io.zalux.ZaluxR.policy", mode = "644" },
-    { source = "assets/zalux.png", dest = "/usr/share/icons/hicolor/256x256/apps/zalux-r.png", mode = "644" },
+    { source = "target/release/za-rust", dest = "/usr/bin/za-rust", mode = "755" },
+    { source = "packaging/linux/za-rust.desktop", dest = "/usr/share/applications/za-rust.desktop", mode = "644" },
+    { source = "packaging/linux/io.github.kingbone2006.ZaRust.metainfo.xml", dest = "/usr/share/metainfo/io.github.kingbone2006.ZaRust.metainfo.xml", mode = "644" },
+    { source = "packaging/linux/io.github.kingbone2006.ZaRust.policy", dest = "/usr/share/polkit-1/actions/io.github.kingbone2006.ZaRust.policy", mode = "644" },
+    { source = "assets/Za-Rust.png", dest = "/usr/share/icons/hicolor/256x256/apps/za-rust.png", mode = "644" },
 ]
 
 [package.metadata.generate-rpm.requires]

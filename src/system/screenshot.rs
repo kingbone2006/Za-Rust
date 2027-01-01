@@ -62,18 +62,18 @@ impl CaptureError {
             CaptureError::PermissionDenied(detail) => {
                 #[cfg(target_os = "macos")]
                 let (guide_vi, guide_en) = (
-                    "Hãy cấp quyền tại System Settings → Privacy & Security → Screen Recording cho Zalux, rồi thử lại.",
-                    "Grant permission in System Settings → Privacy & Security → Screen Recording for Zalux, then try again.",
+                    "Hãy cấp quyền tại System Settings → Privacy & Security → Screen Recording cho Za-Rust, rồi thử lại.",
+                    "Grant permission in System Settings → Privacy & Security → Screen Recording for Za-Rust, then try again.",
                 );
                 #[cfg(target_os = "linux")]
                 let (guide_vi, guide_en) = (
-                    "Hãy cấp quyền chụp màn hình cho Zalux trong cài đặt cổng chụp màn hình (desktop portal) của hệ điều hành, rồi thử lại.",
-                    "Grant screenshot permission for Zalux in your OS desktop portal settings, then try again.",
+                    "Hãy cấp quyền chụp màn hình cho Za-Rust trong cài đặt cổng chụp màn hình (desktop portal) của hệ điều hành, rồi thử lại.",
+                    "Grant screenshot permission for Za-Rust in your OS desktop portal settings, then try again.",
                 );
                 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
                 let (guide_vi, guide_en) = (
-                    "Hãy cấp quyền ghi hình màn hình cho Zalux trong cài đặt hệ điều hành, rồi thử lại.",
-                    "Grant screen recording permission for Zalux in your OS settings, then try again.",
+                    "Hãy cấp quyền ghi hình màn hình cho Za-Rust trong cài đặt hệ điều hành, rồi thử lại.",
+                    "Grant screen recording permission for Za-Rust in your OS settings, then try again.",
                 );
                 match lang {
                     Lang::Vi => {

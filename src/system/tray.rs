@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use crate::i18n::Lang;
 
-const TRAY_TITLE: &str = "Zalux";
+const TRAY_TITLE: &str = "Za-Rust";
 const ORDERING: Ordering = Ordering::SeqCst;
 
 static BADGE_TOTAL: AtomicI64 = AtomicI64::new(0);
@@ -429,7 +429,7 @@ pub const WINDOW_ICON_SIZE: usize = 64;
 pub const TRAY_ARTWORK_RATIO: f32 = 0.92;
 
 pub fn base_icon_rgba(size: usize) -> Option<(Vec<u8>, usize)> {
-    let img = image::load_from_memory(include_bytes!("../../assets/zalux.png"))
+    let img = image::load_from_memory(include_bytes!("../../assets/Za-Rust.png"))
         .ok()?
         .to_rgba8();
     let resized = image::imageops::resize(
@@ -446,7 +446,7 @@ pub fn base_icon_rgba(size: usize) -> Option<(Vec<u8>, usize)> {
 /// chuẩn hình thể nhất quán với Dock macOS (#88).
 pub fn tray_icon_rgba(size: usize) -> Option<(Vec<u8>, usize)> {
     let art = ((size as f32 * TRAY_ARTWORK_RATIO).round() as usize).clamp(8, size);
-    let img = image::load_from_memory(include_bytes!("../../assets/zalux.png"))
+    let img = image::load_from_memory(include_bytes!("../../assets/Za-Rust.png"))
         .ok()?
         .to_rgba8();
     let resized = image::imageops::resize(
@@ -497,11 +497,11 @@ mod platform {
     use crate::system::{EventTx, profiles, single_instance, window_state};
 
     fn tray_host_socket_path() -> std::path::PathBuf {
-        single_instance::ipc_base_dir().join("zalux-r-tray-host.sock")
+        single_instance::ipc_base_dir().join("za-rust-tray-host.sock")
     }
 
     fn tray_host_lock_path() -> std::path::PathBuf {
-        single_instance::ipc_base_dir().join("zalux-r-tray-host.lock")
+        single_instance::ipc_base_dir().join("za-rust-tray-host.lock")
     }
 
     pub fn ping_tray_host() {
@@ -526,7 +526,7 @@ mod platform {
     }
 
     /// Chiếm khoá tệp kernel `tray-host.lock` (non-blocking) để chỉ duy nhất 1 tiến trình
-    /// được phép bind `zalux-r-tray-host.sock` và đăng ký DBus SNI tray — triệt tiêu hoàn toàn
+    /// được phép bind `za-rust-tray-host.sock` và đăng ký DBus SNI tray — triệt tiêu hoàn toàn
     /// race condition sinh 2 icon tray khi 2 hồ sơ khởi động cùng lúc.
     pub(super) fn try_acquire_tray_host_lock_at(path: &std::path::Path) -> Option<std::fs::File> {
         use std::os::unix::fs::OpenOptionsExt as _;
@@ -635,14 +635,14 @@ mod platform {
         argb
     }
 
-    struct ZaluxTray {
+    struct ZaRustTray {
         base_rgba: Vec<u8>,
         size: usize,
         unread: i64,
         event_tx: EventTx,
     }
 
-    impl ZaluxTray {
+    impl ZaRustTray {
         fn emit(&self, payload: serde_json::Value) {
             if menu_event_is_echo(crate::system::unix_ms()) {
                 return;
@@ -653,9 +653,9 @@ mod platform {
         }
     }
 
-    impl ksni::Tray for ZaluxTray {
+    impl ksni::Tray for ZaRustTray {
         fn id(&self) -> String {
-            "zalux-r".to_string()
+            "za-rust".to_string()
         }
 
         fn title(&self) -> String {
@@ -782,7 +782,7 @@ mod platform {
 
             let mut menu_items: Vec<ksni::MenuItem<Self>> = vec![
                 StandardItem {
-                    label: t(lang, "Mở Zalux", "Open Zalux").to_string(),
+                    label: t(lang, "Mở Za-Rust", "Open Za-Rust").to_string(),
                     activate: Box::new(|this: &mut Self| {
                         this.emit(json!({ "action": "show-main" }));
                     }),
@@ -865,7 +865,7 @@ mod platform {
             let notify = tray_notify();
             let lock_path = tray_host_lock_path();
             // Bầu chọn 1 Tray Host duy nhất bằng khoá tệp kernel (`tray-host.lock`):
-            // - Tiến trình chiếm được `try_lock()` mới được bind `zalux-r-tray-host.sock` và đăng ký SNI tray.
+            // - Tiến trình chiếm được `try_lock()` mới được bind `za-rust-tray-host.sock` và đăng ký SNI tray.
             // - Các tiến trình hồ sơ khác lập tức chuyển sang follower (0 icon trùng) và chờ kernel đánh thức
             //   qua `lock()` khi host thoát — không polling đĩa định kỳ khi nhàn rỗi.
             let mut host_lock = try_acquire_tray_host_lock_at(&lock_path);
@@ -917,7 +917,7 @@ mod platform {
 
                 let _host_guard = bind_tray_host_socket(lock_file);
                 SHARED_TRAY_ALIVE.store(false, ORDERING);
-                let tray = ZaluxTray {
+                let tray = ZaRustTray {
                     base_rgba: base_rgba.clone(),
                     size,
                     unread: profiles::total_unread_across_profiles(unread_total()),
@@ -1011,8 +1011,8 @@ mod platform {
     const CMD_QUIT_ALL: usize = 1004;
     const CMD_PROFILE_BASE: usize = 2000;
     const CMD_ADD_ACCOUNT: usize = 2010;
-    const TRAY_HOST_MUTEX: &str = "Local\\ZaluxTrayHostMutex_v1";
-    const TRAY_REFRESH_EVENT: &str = "Local\\ZaluxTrayRefreshEvent_v1";
+    const TRAY_HOST_MUTEX: &str = "Local\\ZaRustTrayHostMutex_v1";
+    const TRAY_REFRESH_EVENT: &str = "Local\\ZaRustTrayRefreshEvent_v1";
 
     pub fn ping_tray_host() {
         let name = wide_nul(TRAY_REFRESH_EVENT);
@@ -1253,7 +1253,7 @@ mod platform {
         if hmenu.is_null() {
             return;
         }
-        let lbl_open = wide_nul(t(lang, "Mở Zalux", "Open Zalux"));
+        let lbl_open = wide_nul(t(lang, "Mở Za-Rust", "Open Za-Rust"));
         let lbl_settings = wide_nul(t(lang, "Cài đặt", "Settings"));
 
         AppendMenuW(hmenu, MF_STRING, CMD_SHOW_MAIN, lbl_open.as_ptr());
@@ -1434,7 +1434,7 @@ mod platform {
                 );
 
                 // Bầu chọn 1 Tray Host duy nhất trên Windows: tiến trình chiếm được
-                // `Local\ZaluxTrayHostMutex_v1` mới đăng ký `Shell_NotifyIconW`.
+                // `Local\ZaRustTrayHostMutex_v1` mới đăng ký `Shell_NotifyIconW`.
                 // Các cửa sổ hồ sơ phụ chờ mutex và tự tiếp quản nếu host thoát.
                 let host_mutex_name = wide_nul(TRAY_HOST_MUTEX);
                 let host_mutex = CreateMutexW(ptr::null(), 0, host_mutex_name.as_ptr());
@@ -1475,7 +1475,7 @@ mod platform {
                 }
 
                 let hinst = GetModuleHandleW(ptr::null());
-                let class_name = wide_nul("ZaluxTrayMessageWindow");
+                let class_name = wide_nul("ZaRustTrayMessageWindow");
                 let wc = WNDCLASSW {
                     lpfnWndProc: Some(wnd_proc),
                     hInstance: hinst,
@@ -1660,8 +1660,8 @@ mod tests {
 
     #[test]
     fn window_title_with_badge() {
-        assert_eq!(window_title(0), "Zalux");
-        assert_eq!(window_title(3), "(3) Zalux");
+        assert_eq!(window_title(0), "Za-Rust");
+        assert_eq!(window_title(3), "(3) Za-Rust");
     }
 
     fn blank(size: usize) -> Vec<u8> {
@@ -1906,7 +1906,7 @@ mod tests {
             std::process::id(),
             crate::system::unix_ms()
         ));
-        let lock_path = dir.join("zalux-r-tray-host.lock");
+        let lock_path = dir.join("za-rust-tray-host.lock");
         let first = platform::try_acquire_tray_host_lock_at(&lock_path)
             .expect("first caller acquires tray-host.lock");
         assert!(

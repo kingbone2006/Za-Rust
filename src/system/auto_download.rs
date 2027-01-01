@@ -250,7 +250,7 @@ pub fn auto_download_dir_for_thread(
     thread_id: &str,
 ) -> PathBuf {
     base_dir
-        .join("Zalux Auto")
+        .join("Za-Rust Auto")
         .join(sanitize_thread_folder_name(thread_name, thread_id))
 }
 
@@ -432,7 +432,7 @@ mod tests {
         let dir = auto_download_dir_for_thread(Path::new("/dl"), "Nhóm/A", "t1");
         assert_eq!(
             dir,
-            Path::new("/dl").join("Zalux Auto").join("Nhóm-A")
+            Path::new("/dl").join("Za-Rust Auto").join("Nhóm-A")
         );
     }
 

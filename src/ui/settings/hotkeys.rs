@@ -91,10 +91,10 @@ impl HotkeyAction {
             Self::OpenSettings => t(lang, "Mở Thiết lập", "Open Settings"),
             Self::LockApp => t(lang, "Khoá ứng dụng", "Lock app"),
             Self::ScreenshotWithZalux => {
-                t(lang, "Chụp màn hình (kèm Zalux)", "Screenshot (with Zalux)")
+                t(lang, "Chụp màn hình (kèm Za-Rust)", "Screenshot (with Za-Rust)")
             }
             Self::ScreenshotHideZalux => {
-                t(lang, "Chụp màn hình (ẩn Zalux)", "Screenshot (hide Zalux)")
+                t(lang, "Chụp màn hình (ẩn Za-Rust)", "Screenshot (hide Za-Rust)")
             }
             Self::QuitApp => t(lang, "Thoát ứng dụng", "Quit app"),
         }
@@ -124,8 +124,8 @@ impl HotkeyAction {
             ),
             Self::OpenSettings => t(
                 lang,
-                "Bật hoặc tắt hộp thoại Thiết lập Zalux",
-                "Toggle the Zalux Settings dialog",
+                "Bật hoặc tắt hộp thoại Thiết lập Za-Rust",
+                "Toggle the Za-Rust Settings dialog",
             ),
             Self::LockApp => t(
                 lang,
@@ -134,18 +134,18 @@ impl HotkeyAction {
             ),
             Self::ScreenshotWithZalux => t(
                 lang,
-                "Chọn vùng chụp và giữ cửa sổ Zalux trong ảnh",
-                "Capture a region keeping the Zalux window",
+                "Chọn vùng chụp và giữ cửa sổ Za-Rust trong ảnh",
+                "Capture a region keeping the Za-Rust window",
             ),
             Self::ScreenshotHideZalux => t(
                 lang,
-                "Chọn vùng chụp và ẩn cửa sổ Zalux khỏi ảnh",
-                "Capture a region hiding the Zalux window",
+                "Chọn vùng chụp và ẩn cửa sổ Za-Rust khỏi ảnh",
+                "Capture a region hiding the Za-Rust window",
             ),
             Self::QuitApp => t(
                 lang,
-                "Thoát hẳn ứng dụng Zalux",
-                "Quit Zalux completely",
+                "Thoát hẳn ứng dụng Za-Rust",
+                "Quit Za-Rust completely",
             ),
         }
     }
