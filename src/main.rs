@@ -154,6 +154,8 @@ fn open_main_window(
             full_hz_unlocked: true,
         });
         system::SystemManager::set_window_focused(window.is_window_active());
+        #[cfg(target_os = "windows")]
+        system::tray::bind_taskbar_window(window);
         // Lưu lại kích thước & trạng thái phóng to mỗi khi bấm nút X (trước khi thu xuống khay hệ thống)
         // để khi mở lại từ biểu tượng tray luôn khôi phục đúng hình học cửa sổ.
         let store_close = store_win.clone();
@@ -1844,6 +1846,8 @@ fn main() {
                     })
                     .unwrap_or(false);
                 if main_closed {
+                    #[cfg(target_os = "windows")]
+                    system::tray::clear_taskbar_window();
                     system::SystemManager::set_window_focused(false);
                     if !reopening_closed.try_borrow().map(|r| *r).unwrap_or(false) {
                         ui::app_lock::lock(&store_closed, cx);

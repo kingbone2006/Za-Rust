@@ -5,6 +5,34 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use crate::i18n::Lang;
 
+#[cfg(any(test, target_os = "windows"))]
+mod windows_badge;
+
+// The taskbar belongs to the main chat window, even when another GPUI window
+// (image viewer, incoming call, screenshot) is larger or currently focused.
+#[cfg(target_os = "windows")]
+static WIN_MAIN_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[cfg(target_os = "windows")]
+static OVERLAY_DIRTY: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "windows")]
+pub(crate) fn bind_taskbar_window(window: &impl raw_window_handle::HasWindowHandle) {
+    use raw_window_handle::RawWindowHandle;
+    let hwnd = match window.window_handle().map(|handle| handle.as_raw()) {
+        Ok(RawWindowHandle::Win32(handle)) => handle.hwnd.get() as usize,
+        _ => 0,
+    };
+    WIN_MAIN_HWND.store(hwnd, ORDERING);
+    // The shell may reuse an HWND when reopening from the tray.
+    OVERLAY_DIRTY.store(true, ORDERING);
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn clear_taskbar_window() {
+    WIN_MAIN_HWND.store(0, ORDERING);
+    OVERLAY_DIRTY.store(true, ORDERING);
+}
+
 const TRAY_TITLE: &str = "Za-Rust";
 const ORDERING: Ordering = Ordering::SeqCst;
 
@@ -19,13 +47,15 @@ fn tray_notify() -> &'static tokio::sync::Notify {
 }
 
 pub fn request_rebuild_menu() {
+    #[cfg(target_os = "windows")]
+    OVERLAY_DIRTY.store(true, ORDERING);
     MENU_DIRTY.store(true, ORDERING);
     tray_notify().notify_one();
 }
 
 static FOCUSED: AtomicBool = AtomicBool::new(true);
 static TRAY_ALIVE: AtomicBool = AtomicBool::new(false);
-/// `true` khi một tiến trình Zalux khác đang giữ biểu tượng System Tray dùng chung
+/// `true` khi một tiến trình Za-Rust khác đang giữ biểu tượng System Tray dùng chung
 /// (giữ đúng 1 icon Tray gọn gàng cho mọi cửa sổ hồ sơ, đồng thời vẫn cho phép thu gọn xuống tray).
 static SHARED_TRAY_ALIVE: AtomicBool = AtomicBool::new(false);
 /// `HWND` cửa sổ tray Win32 (đặt khi tạo window, xoá về `0` khi thoát) để
@@ -333,9 +363,9 @@ pub fn bake_badge(rgba: &mut [u8], size: usize, label: &str) {
 
     for ch in &chars {
         if let Some(rows) = glyph(*ch) {
-            for ry in 0..5usize {
+            for (ry, row_bits) in rows.iter().enumerate() {
                 for rx in 0..3usize {
-                    if (rows[ry] >> (2 - rx)) & 1 == 0 {
+                    if (row_bits >> (2 - rx)) & 1 == 0 {
                         continue;
                     }
                     let sx = scale as usize;
@@ -965,6 +995,7 @@ mod platform {
 #[cfg(target_os = "windows")]
 mod platform {
     use std::ptr;
+    use std::time::{Duration, Instant};
 
     use serde_json::json;
     use tracing::warn;
@@ -994,10 +1025,11 @@ mod platform {
         WNDCLASSW,
     };
 
+    use super::windows_badge::{self, Badge};
     use super::{
         BADGE_DIRTY, EVENT_TX, MENU_DIRTY, ORDERING, SHARED_TRAY_ALIVE, TRAY_ALIVE, WIN_TRAY_HWND,
         accounts_submenu_label, badge_label, bake_badge, menu_event_is_echo, note_installed,
-        rgba_to_premultiplied_bgra, tray_icon_rgba, unread_total, window_title,
+        rgba_to_premultiplied_bgra, tray_icon_rgba, unread_total,
     };
     use crate::i18n::{Lang, t};
     use crate::system::{EventTx, profiles, window_state};
@@ -1030,7 +1062,7 @@ mod platform {
     /// DIB 32px cứng để icon tray không nhìn "to" so với các app khác (#79 follow-up).
     unsafe fn tray_icon_px() -> usize {
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
-        GetSystemMetrics(SM_CXSMICON).max(16) as usize
+        (GetSystemMetrics(SM_CXSMICON).max(16) as usize).min(windows_badge::MAX_SIZE)
     }
 
     fn wide_nul(s: &str) -> Vec<u16> {
@@ -1053,16 +1085,22 @@ mod platform {
         }
     }
 
-    unsafe fn create_hicon_32(base_rgba: &[u8], unread: i64, size: usize) -> HICON {
-        let mut rgba = base_rgba.to_vec();
-        let lbl = badge_label(unread);
-        if !lbl.is_empty() {
-            bake_badge(&mut rgba, size, &lbl);
+    unsafe fn create_tray_icon(base_rgba: &[u8], unread: i64, size: usize) -> HICON {
+        if unread <= 0 {
+            return hicon_from_rgba(base_rgba, size);
         }
+        let rgba = windows_badge::render(Badge::Tray, unread, size).unwrap_or_else(|| {
+            let mut fallback = base_rgba.to_vec();
+            bake_badge(&mut fallback, size, &badge_label(unread));
+            fallback
+        });
         hicon_from_rgba(&rgba, size)
     }
 
     unsafe fn hicon_from_rgba(rgba: &[u8], size: usize) -> HICON {
+        let Some(mask_len) = windows_badge::mask_bytes(size, rgba.len()) else {
+            return ptr::null_mut();
+        };
         let bgra = rgba_to_premultiplied_bgra(rgba);
 
         let mut bmi: BITMAPINFO = core::mem::zeroed();
@@ -1094,7 +1132,7 @@ mod platform {
         }
         ptr::copy_nonoverlapping(bgra.as_ptr(), bits as *mut u8, bgra.len());
 
-        let mask_bytes = vec![0u8; (size * size) / 8];
+        let mask_bytes = vec![0u8; mask_len];
         let hbm_mask = CreateBitmap(
             size as i32,
             size as i32,
@@ -1122,123 +1160,145 @@ mod platform {
 
     // --- Badge số chưa đọc trên taskbar (ITaskbarList3::SetOverlayIcon, #138) ---
 
-    struct MainWindowSearch {
-        pid: u32,
-        best: HWND,
-        best_area: i64,
-    }
-
-    unsafe extern "system" fn enum_main_window(hwnd: HWND, lparam: LPARAM) -> i32 {
-        use windows_sys::Win32::Foundation::RECT;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetClassNameW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
-        };
-        let ctx = &mut *(lparam as *mut MainWindowSearch);
-        if IsWindowVisible(hwnd) == 0 {
-            return 1;
-        }
-        let mut pid: u32 = 0;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        if pid == 0 || pid != ctx.pid {
-            return 1;
-        }
-        let mut buf = [0u16; 32];
-        let len = GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
-        if len <= 0 {
-            return 1;
-        }
-        let class: Vec<u16> = buf[..len as usize].to_vec();
-        let want: Vec<u16> = "Zed::Window".encode_utf16().collect();
-        if class != want {
-            return 1;
-        }
-        let mut rect: RECT = core::mem::zeroed();
-        if GetWindowRect(hwnd, &mut rect) == 0 {
-            return 1;
-        }
-        let area = (rect.right - rect.left).max(0) as i64 * (rect.bottom - rect.top).max(0) as i64;
-        if area > ctx.best_area {
-            ctx.best_area = area;
-            ctx.best = hwnd;
-        }
-        1
-    }
-
-    /// Cửa sổ GPUI chính của tiến trình này: GPUI không lộ HWND qua API công khai
-    /// nên tìm bằng EnumWindows (class `Zed::Window`, visible, diện tích lớn nhất).
-    unsafe fn find_main_window_hwnd() -> HWND {
-        use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-        use windows_sys::Win32::UI::WindowsAndMessaging::EnumWindows;
-        let mut ctx = MainWindowSearch {
-            pid: GetCurrentProcessId(),
-            best: ptr::null_mut(),
-            best_area: -1,
-        };
-        EnumWindows(Some(enum_main_window), &mut ctx as *mut _ as LPARAM);
-        ctx.best
-    }
-
-    fn init_taskbar_list() -> Option<windows::Win32::UI::Shell::ITaskbarList3> {
-        use windows::Win32::System::Com::{
-            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-        };
-        use windows::Win32::UI::Shell::ITaskbarList3;
-        use windows::core::GUID;
-        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        const CLSID_TASKBARLIST: GUID = GUID::from_u128(0x56fdf344_fd6d_11d0_958a_006097c9a090);
-        let tb: ITaskbarList3 = unsafe {
-            CoCreateInstance(&CLSID_TASKBARLIST, None, CLSCTX_INPROC_SERVER).ok()?
-        };
-        unsafe { tb.HrInit() }.ok()?;
-        Some(tb)
-    }
-
-    unsafe fn sync_taskbar_overlay(
-        taskbar: &Option<windows::Win32::UI::Shell::ITaskbarList3>,
-        applied_hwnd: &mut usize,
-        applied_label: &mut String,
-        cached_icon: &mut HICON,
-        total: i64,
-    ) {
-        let Some(tb) = taskbar else {
-            return;
-        };
-        let hwnd = find_main_window_hwnd();
-        if hwnd.is_null() {
-            return;
-        }
-        let lbl = badge_label(total);
-        let hwnd_raw = hwnd as usize;
-        if *applied_hwnd == hwnd_raw && *applied_label == lbl {
-            return;
-        }
-        if lbl != *applied_label {
-            if !cached_icon.is_null() {
-                DestroyIcon(*cached_icon);
-                *cached_icon = ptr::null_mut();
-            }
-            if !lbl.is_empty() {
-                let rgba = super::bake_overlay_badge(&lbl);
-                *cached_icon = hicon_from_rgba(&rgba, 32);
-            }
-            *applied_label = lbl.clone();
-        }
-        let hwnd_w = windows::Win32::Foundation::HWND(hwnd);
-        if lbl.is_empty() {
-            let _ = tb.SetOverlayIcon(
-                hwnd_w,
-                windows::Win32::UI::WindowsAndMessaging::HICON(ptr::null_mut()),
-                windows::core::PCWSTR::null(),
-            );
+    fn unread_description(total: i64, lang: Lang) -> String {
+        if total <= 0 {
+            super::TRAY_TITLE.to_owned()
+        } else if lang.is_en() {
+            let unit = if total == 1 { "message" } else { "messages" };
+            format!("Za-Rust — {total} unread {unit}")
         } else {
-            let tip = wide_nul(&lbl);
-            let _ = tb.SetOverlayIcon(
-                hwnd_w,
-                windows::Win32::UI::WindowsAndMessaging::HICON(*cached_icon),
-                windows::core::PCWSTR(tip.as_ptr()),
-            );
+            format!("Za-Rust — {total} tin nhắn chưa đọc")
         }
-        *applied_hwnd = hwnd_raw;
+    }
+
+    /// Keep the COM apartment and interface on the tray thread. The shell copies
+    /// each overlay, so its HICON can be released immediately after the call.
+    #[derive(Default)]
+    struct TaskbarOverlay {
+        initialized: bool,
+        taskbar: Option<windows::Win32::UI::Shell::ITaskbarList3>,
+        applied: Option<(usize, i64)>,
+        retry_after: Option<Instant>,
+    }
+
+    impl Drop for TaskbarOverlay {
+        fn drop(&mut self) {
+            self.taskbar.take();
+            if self.initialized {
+                unsafe { windows::Win32::System::Com::CoUninitialize() };
+            }
+        }
+    }
+
+    impl TaskbarOverlay {
+        unsafe fn connect(&mut self) -> Option<&windows::Win32::UI::Shell::ITaskbarList3> {
+            use windows::Win32::System::Com::{
+                CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+            };
+            use windows::Win32::UI::Shell::{ITaskbarList3, TaskbarList};
+            if !self.initialized {
+                CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok()?;
+                self.initialized = true;
+            }
+            if self.taskbar.is_none() {
+                let tb: ITaskbarList3 =
+                    CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER).ok()?;
+                tb.HrInit().ok()?;
+                self.taskbar = Some(tb);
+            }
+            self.taskbar.as_ref()
+        }
+
+        unsafe fn sync(&mut self, total: i64) {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                GetWindowThreadProcessId, IsWindowVisible,
+            };
+            if super::OVERLAY_DIRTY.swap(false, ORDERING) {
+                self.applied = None;
+                self.retry_after = None;
+            }
+            let raw = super::WIN_MAIN_HWND.load(ORDERING);
+            if raw == 0
+                || self.applied == Some((raw, total))
+                || self.retry_after.is_some_and(|t| Instant::now() < t)
+            {
+                return;
+            }
+            let hwnd = raw as HWND;
+            let mut owner = 0;
+            GetWindowThreadProcessId(hwnd, &mut owner);
+            if owner != std::process::id() || IsWindowVisible(hwnd) == 0 {
+                return;
+            }
+            // Do not cache a failed operation, including an unsuccessful clear.
+            self.retry_after = Some(Instant::now() + Duration::from_secs(2));
+            let Some(tb) = self.connect() else {
+                return;
+            };
+            let icon = if total > 0 {
+                let rgba = windows_badge::render(Badge::Taskbar, total, 32)
+                    .unwrap_or_else(|| super::bake_overlay_badge(&badge_label(total)));
+                let icon = hicon_from_rgba(&rgba, 32);
+                if icon.is_null() {
+                    return;
+                }
+                icon
+            } else {
+                ptr::null_mut()
+            };
+            let tip = wide_nul(&unread_description(total, crate::i18n::current()));
+            let result = tb.SetOverlayIcon(
+                windows::Win32::Foundation::HWND(hwnd),
+                windows::Win32::UI::WindowsAndMessaging::HICON(icon),
+                if icon.is_null() {
+                    windows::core::PCWSTR::null()
+                } else {
+                    windows::core::PCWSTR(tip.as_ptr())
+                },
+            );
+            if !icon.is_null() {
+                DestroyIcon(icon);
+            }
+            if result.is_ok() {
+                self.applied = Some((raw, total));
+                self.retry_after = None;
+            } else {
+                self.taskbar = None;
+            }
+        }
+    }
+
+    #[test]
+    fn tooltips_preserve_the_exact_count_across_languages() {
+        assert_eq!(unread_description(0, Lang::Vi), "Za-Rust");
+        assert_eq!(unread_description(1, Lang::En), "Za-Rust — 1 unread message");
+        assert_eq!(unread_description(123, Lang::En), "Za-Rust — 123 unread messages");
+        assert_eq!(unread_description(123, Lang::Vi), "Za-Rust — 123 tin nhắn chưa đọc");
+    }
+
+    #[test]
+    fn win32_creates_icons_for_fractional_scale_factors() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetIconInfo;
+        // No taskbar window or session is needed. GetIconInfo returns copies
+        // of the two GDI bitmaps owned by the caller.
+        unsafe {
+            assert!(hicon_from_rgba(&[0; 4], 20).is_null());
+            for size in [16, 20, 24, 28, 32, 40, 48, 64] {
+                let (logo, _) = tray_icon_rgba(size).unwrap();
+                for count in [0, 1, 25, 100] {
+                    let icon = create_tray_icon(&logo, count, size);
+                    assert!(!icon.is_null(), "size={size} count={count}");
+                    let mut info: ICONINFO = core::mem::zeroed();
+                    let ok = GetIconInfo(icon, &mut info);
+                    DestroyIcon(icon);
+                    assert_ne!(ok, 0);
+                    let is_icon = info.fIcon;
+                    let mask = DeleteObject(info.hbmMask);
+                    let color = DeleteObject(info.hbmColor);
+                    assert!(is_icon != 0 && mask != 0 && color != 0);
+                }
+            }
+        }
     }
 
     unsafe fn show_context_menu(hwnd: HWND) {
@@ -1413,25 +1473,11 @@ mod platform {
 
     pub fn install(event_tx: EventTx) {
         let _ = EVENT_TX.set(event_tx);
-        let size = unsafe { tray_icon_px() };
-        let Some(base_rgba) = tray_icon_rgba(size).map(|(rgba, _)| rgba) else {
-            return;
-        };
         let _ = std::thread::Builder::new()
-            .name("zalux-win32-tray".into())
+            .name("za-rust-win32-tray".into())
             .spawn(move || unsafe {
-                // Badge số chưa đọc trên nút taskbar của chính cửa sổ này (#138).
-                let taskbar = init_taskbar_list();
-                let mut overlay_icon: HICON = ptr::null_mut();
-                let mut overlay_hwnd_applied: usize = 0;
-                let mut overlay_label_applied = String::new();
-                sync_taskbar_overlay(
-                    &taskbar,
-                    &mut overlay_hwnd_applied,
-                    &mut overlay_label_applied,
-                    &mut overlay_icon,
-                    unread_total(),
-                );
+                let mut overlay = TaskbarOverlay::default();
+                overlay.sync(unread_total());
 
                 // Bầu chọn 1 Tray Host duy nhất trên Windows: tiến trình chiếm được
                 // `Local\ZaRustTrayHostMutex_v1` mới đăng ký `Shell_NotifyIconW`.
@@ -1448,9 +1494,6 @@ mod platform {
                             if !refresh_ev.is_null() {
                                 CloseHandle(refresh_ev);
                             }
-                            if !overlay_icon.is_null() {
-                                DestroyIcon(overlay_icon);
-                            }
                             return;
                         }
                         let r = WaitForSingleObject(host_mutex, 400);
@@ -1460,14 +1503,7 @@ mod platform {
                             break;
                         }
                         SHARED_TRAY_ALIVE.store(true, ORDERING);
-                        let local_u = unread_total();
-                        sync_taskbar_overlay(
-                            &taskbar,
-                            &mut overlay_hwnd_applied,
-                            &mut overlay_label_applied,
-                            &mut overlay_icon,
-                            local_u,
-                        );
+                        overlay.sync(unread_total());
                         if BADGE_DIRTY.swap(false, ORDERING) || MENU_DIRTY.swap(false, ORDERING) {
                             ping_tray_host();
                         }
@@ -1509,16 +1545,18 @@ mod platform {
                     if !refresh_ev.is_null() {
                         CloseHandle(refresh_ev);
                     }
-                    if !overlay_icon.is_null() {
-                        DestroyIcon(overlay_icon);
-                    }
                     return;
                 }
 
                 WIN_TRAY_HWND.store(hwnd as usize, ORDERING);
 
+                // Consume pending writes before reading the count so an update
+                // arriving during icon registration survives until the next tick.
+                BADGE_DIRTY.store(false, ORDERING);
                 let mut current_unread = profiles::total_unread_across_profiles(unread_total());
-                let mut current_icon = create_hicon_32(&base_rgba, current_unread, size);
+                let mut size = tray_icon_px();
+                let mut base_rgba = tray_icon_rgba(size).map(|v| v.0).unwrap_or_default();
+                let mut current_icon = create_tray_icon(&base_rgba, current_unread, size);
                 let mut nid: NOTIFYICONDATAW = core::mem::zeroed();
                 nid.cbSize = core::mem::size_of::<NOTIFYICONDATAW>() as u32;
                 nid.hWnd = hwnd;
@@ -1526,9 +1564,10 @@ mod platform {
                 nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
                 nid.uCallbackMessage = WM_TRAYICON;
                 nid.hIcon = current_icon;
-                write_tip(&mut nid.szTip, &window_title(current_unread));
+                let tip = unread_description(current_unread, crate::i18n::current());
+                write_tip(&mut nid.szTip, &tip);
 
-                if Shell_NotifyIconW(NIM_ADD, &nid) == 0 {
+                if current_icon.is_null() || Shell_NotifyIconW(NIM_ADD, &nid) == 0 {
                     if !current_icon.is_null() {
                         DestroyIcon(current_icon);
                     }
@@ -1541,18 +1580,18 @@ mod platform {
                     if !refresh_ev.is_null() {
                         CloseHandle(refresh_ev);
                     }
-                    if !overlay_icon.is_null() {
-                        DestroyIcon(overlay_icon);
-                    }
+                    WIN_TRAY_HWND.store(0, ORDERING);
+                    DestroyWindow(hwnd);
                     warn!("[shell] không thể đăng ký Win32 Shell_NotifyIconW");
                     return;
                 }
 
-                BADGE_DIRTY.store(false, ORDERING);
                 TRAY_ALIVE.store(true, ORDERING);
                 note_installed();
                 SetTimer(hwnd, TIMER_SYNC_ID, 350, None);
 
+                let mut desired_unread = current_unread;
+                let mut retry_at = None;
                 let mut msg: MSG = core::mem::zeroed();
                 while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
                     if msg.message == WM_TIMER && msg.wParam == TIMER_SYNC_ID {
@@ -1560,35 +1599,50 @@ mod platform {
                             break;
                         }
                         let badge_dirty = BADGE_DIRTY.swap(false, ORDERING);
-                        let _ = MENU_DIRTY.swap(false, ORDERING);
+                        let menu_dirty = MENU_DIRTY.swap(false, ORDERING);
                         let peer_ping = !refresh_ev.is_null()
                             && WaitForSingleObject(refresh_ev, 0) == WAIT_OBJECT_0;
-                        // Overlay chưa từng áp dụng mà đã có unread (khởi động):
-                        // vẫn phải sync, nếu không badge taskbar bị bỏ sót vĩnh viễn.
-                        let overlay_missing = overlay_hwnd_applied == 0 && unread_total() > 0;
-                        if badge_dirty || peer_ping || overlay_missing {
-                            let local_u = unread_total();
-                            sync_taskbar_overlay(
-                                &taskbar,
-                                &mut overlay_hwnd_applied,
-                                &mut overlay_label_applied,
-                                &mut overlay_icon,
-                                local_u,
-                            );
-                            let next_unread = profiles::total_unread_across_profiles(local_u);
-                            if next_unread != current_unread {
-                                current_unread = next_unread;
-                                let next_icon = create_hicon_32(&base_rgba, current_unread, size);
-                                if !next_icon.is_null() {
-                                    let prev_icon = current_icon;
-                                    current_icon = next_icon;
-                                    nid.hIcon = current_icon;
-                                    write_tip(&mut nid.szTip, &window_title(current_unread));
-                                    Shell_NotifyIconW(NIM_MODIFY, &nid);
-                                    if !prev_icon.is_null() {
-                                        DestroyIcon(prev_icon);
-                                    }
+                        let local = unread_total();
+                        overlay.sync(local);
+                        // Reapplying an overlay or retrying a failed shell call
+                        // must not cause a disk scan of the profile directory.
+                        if badge_dirty || peer_ping {
+                            desired_unread = profiles::total_unread_across_profiles(local);
+                        }
+                        let next_size = tray_icon_px();
+                        let refresh = menu_dirty
+                            || match retry_at {
+                                Some(when) => Instant::now() >= when,
+                                None => desired_unread != current_unread || size != next_size,
+                            };
+                        if refresh {
+                            let resized = (size != next_size)
+                                .then(|| tray_icon_rgba(next_size).map(|(rgba, _)| rgba))
+                                .flatten();
+                            let base = resized.as_deref().unwrap_or(&base_rgba);
+                            let icon = create_tray_icon(base, desired_unread, next_size);
+                            let mut update = nid;
+                            update.hIcon = icon;
+                            let tip = unread_description(desired_unread, crate::i18n::current());
+                            write_tip(&mut update.szTip, &tip);
+                            if !icon.is_null()
+                                && (Shell_NotifyIconW(NIM_MODIFY, &update) != 0
+                                    || Shell_NotifyIconW(NIM_ADD, &update) != 0)
+                            {
+                                DestroyIcon(current_icon);
+                                nid = update;
+                                current_icon = icon;
+                                current_unread = desired_unread;
+                                if let Some(rgba) = resized {
+                                    base_rgba = rgba;
+                                    size = next_size;
                                 }
+                                retry_at = None;
+                            } else {
+                                if !icon.is_null() {
+                                    DestroyIcon(icon);
+                                }
+                                retry_at = Some(Instant::now() + Duration::from_secs(2));
                             }
                         }
                     }
@@ -1602,9 +1656,6 @@ mod platform {
                 DestroyWindow(hwnd);
                 if !current_icon.is_null() {
                     DestroyIcon(current_icon);
-                }
-                if !overlay_icon.is_null() {
-                    DestroyIcon(overlay_icon);
                 }
                 if owns_mutex {
                     ReleaseMutex(host_mutex);
@@ -1682,12 +1733,12 @@ mod tests {
             let mut px = blank(size);
             bake_badge(&mut px, size, label);
             let red = px
-                .chunks_exact(4)
+                .as_chunks::<4>().0.iter()
                 .filter(|p| p[3] > 200 && p[0] > 150 && p[1] < 120 && p[2] < 120)
                 .count();
             assert!(red > 30, "size={size} label={label}: red={red}");
             let white = px
-                .chunks_exact(4)
+                .as_chunks::<4>().0.iter()
                 .filter(|p| p[0] > 250 && p[1] > 250 && p[2] > 250 && p[3] == 255)
                 .count();
             assert!(white > 5, "size={size} label={label}: white={white}");
@@ -1724,7 +1775,7 @@ mod tests {
                     assert!(!is_red(at(size - 1, k)), "size={size} label={label}: pill cắt mép phải");
                 }
 
-                let red = px.chunks_exact(4).filter(|p| is_red(p)).count();
+                let red = px.as_chunks::<4>().0.iter().filter(|p| is_red(*p)).count();
                 assert!(red * 64 > size * size, "size={size} label={label}: red={red} quá ít");
 
                 let bits: usize = label
@@ -1738,7 +1789,7 @@ mod tests {
                     })
                     .sum();
                 let white = px
-                    .chunks_exact(4)
+                    .as_chunks::<4>().0.iter()
                     .filter(|p| p[0] > 250 && p[1] > 250 && p[2] > 250 && p[3] == 255)
                     .count();
                 let expect = bits * scale_px * scale_px;
@@ -1756,7 +1807,7 @@ mod tests {
                 let mut sx = 0f64;
                 let mut sy = 0f64;
                 let mut n = 0f64;
-                for (i, p) in px.chunks_exact(4).enumerate() {
+                for (i, p) in px.as_chunks::<4>().0.iter().enumerate() {
                     if p[3] > 200 && p[0] > 180 && p[1] < 120 && p[2] < 120 {
                         sx += (i % size) as f64;
                         sy += (i / size) as f64;
@@ -1793,14 +1844,14 @@ mod tests {
     #[test]
     fn base_icon_sizes_and_badge_bake() {
         for size in [TRAY_ICON_SIZE, WINDOW_ICON_SIZE, 128] {
-            let (rgba, s) = base_icon_rgba(size).expect("decode zalux.png");
+            let (rgba, s) = base_icon_rgba(size).expect("decode Za-Rust.png");
             assert_eq!(s, size);
             assert_eq!(rgba.len(), size * size * 4);
-            assert!(rgba.chunks_exact(4).any(|p| p[3] > 0));
+            assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
             let mut baked = rgba;
             bake_badge(&mut baked, size, "5");
             let red = baked
-                .chunks_exact(4)
+                .as_chunks::<4>().0.iter()
                 .filter(|p| p[3] == 255 && p[0] > 180 && p[1] < 120 && p[2] < 120)
                 .count();
             assert!(red > 0);
@@ -1844,19 +1895,19 @@ mod tests {
         // Nhãn số: đĩa đỏ lớn, vành trắng mỏng quanh, góc khung trong suốt.
         let buf = bake_overlay_badge("7");
         let reds = buf
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .filter(|p| p[0] == 239 && p[1] == 56 && p[2] == 56)
             .count();
         assert!(reds > 300, "đĩa đỏ phải chiếm phần lớn khung, đếm được {reds}");
         assert_eq!(&buf[0..4], &[0, 0, 0, 0]);
-        let ring = (16 * 32 + 0) * 4;
+        let ring = 16 * 32 * 4;
         assert_eq!(
             &buf[ring..ring + 4],
             &[255, 255, 255, 255],
             "vành trắng quanh đĩa đỏ phải hiện"
         );
         let whites = buf
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .filter(|p| p[0] > 200 && p[1] > 200 && p[2] > 200)
             .count();
         assert!(whites > 50, "phải có nét số trắng, đếm được {whites}");
@@ -1864,7 +1915,7 @@ mod tests {
         let buf99 = bake_overlay_badge("99+");
         assert_eq!(buf99.len(), 32 * 32 * 4);
         let whites99 = buf99
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .filter(|p| p[0] > 200 && p[1] > 200 && p[2] > 200)
             .count();
         assert!(whites99 > 20, "nhãn 99+ phải vẽ được nét trắng: {whites99}");
