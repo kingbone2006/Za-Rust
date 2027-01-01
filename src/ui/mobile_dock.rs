@@ -724,7 +724,6 @@ impl Render for MobileDockView {
             unseen_notifs,
             trash_count,
             drop_primary,
-            has_update_notice,
             has_blocking_modal,
         ) = {
             let s = self.store.read(cx);
@@ -751,7 +750,6 @@ impl Render for MobileDockView {
                 s.unread_notifications_count() as i64,
                 trash_count,
                 s.shell_settings.sidebar_droplet_color == "primary",
-                s.update_state.has_update_notice(),
                 has_blocking_modal,
             )
         };
@@ -1130,7 +1128,6 @@ impl Render for MobileDockView {
             .flex_shrink_0()
             .bg(pal.border);
 
-        // Nút Avatar (thay cho bánh răng Cài đặt): có chấm xanh online + chấm cập nhật nếu có.
         let display_name = if me_name.trim().is_empty() {
             "Za-Rust".to_string()
         } else {
@@ -1145,7 +1142,7 @@ impl Render for MobileDockView {
             hexa(0x0f172a, 0.16)
         };
         let avatar_tip = SharedString::from(display_name.clone());
-        let mut avatar_btn = div()
+        let avatar_btn = div()
             .id("mdock-avatar-btn")
             .relative()
             .w(px(AVATAR_BTN_W))
@@ -1206,20 +1203,6 @@ impl Render for MobileDockView {
                             .border_color(badge_ring),
                     ),
             );
-
-        if has_update_notice {
-            avatar_btn = avatar_btn.child(
-                div()
-                    .absolute()
-                    .top(px(5.0))
-                    .right(px(5.0))
-                    .size(px(8.0))
-                    .rounded_full()
-                    .bg(pal.accent)
-                    .border_1()
-                    .border_color(badge_ring),
-            );
-        }
 
         // Popup Avatar nổi phía trên nút Avatar (Thông tin cá nhân / Cài đặt) có đóng khi bấm ra ngoài.
         let mut capsule = div()
@@ -1410,11 +1393,7 @@ impl Render for MobileDockView {
                             });
                             st_settings.update(cx, |s, cx| {
                                 s.close_popovers();
-                                s.settings_target_tab = if s.update_state.has_update_notice() {
-                                    Some(4)
-                                } else {
-                                    None
-                                };
+                                s.settings_target_tab = None;
                                 s.settings_open = true;
                                 cx.notify();
                             });
@@ -1432,20 +1411,7 @@ impl Render for MobileDockView {
                                         .text_color(pal.text)
                                         .child(t(lang, "Cài đặt", "Settings")),
                                 ),
-                        )
-                        .when(has_update_notice, |d| {
-                            d.child(
-                                div()
-                                    .px(px(6.0))
-                                    .py(px(1.5))
-                                    .rounded_full()
-                                    .bg(pal.accent_soft)
-                                    .text_size(px(10.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(pal.accent_fg)
-                                    .child(t(lang, "Mới", "New")),
-                            )
-                        }),
+                        ),
                 );
 
             let pop_animated: AnyElement = if reduce_motion {

@@ -19,7 +19,6 @@ pub mod tray;
 pub mod webcam_bg;
 #[cfg(target_os = "linux")]
 pub mod wayland_activation;
-pub mod updater;
 #[cfg(target_os = "windows")]
 pub(crate) mod window_caption;
 pub mod window_state;

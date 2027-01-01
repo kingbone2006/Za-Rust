@@ -1,4 +1,4 @@
-//! Thanh điều hướng dọc 64px bên trái của Zalux (GPUI).
+//! Thanh điều hướng dọc 64px bên trái của Za-Rust (GPUI).
 //!
 //! - Trên cùng: Avatar chính mình (`42×42` tròn + chấm online xanh `10px`) bấm mở thẻ hồ sơ cá nhân
 //!   qua `social_actions::open_person_card`.
@@ -7,14 +7,13 @@
 //!   1: Bạn bè (`UserPlus` — tự nạp danh bạ & lời mời khi bấm)
 //!   2: Thông báo (`Bell` + huy hiệu đỏ thông báo chưa xem — tự nạp thông báo khi bấm)
 //!   4: Thùng rác (`Trash` + huy hiệu phụ số tin trong thùng rác — tự làm mới bộ đệm khi bấm)
-//! - Dưới cùng: `flex_1()` spacer, lối tắt **Tài liệu của tôi** (`Cloud`) rồi nút **Thiết lập Zalux** (`Settings`), cùng cỡ 42×42 bo 11px.
+//! - Dưới cùng: `flex_1()` spacer, lối tắt **Tài liệu của tôi** (`Cloud`) rồi nút **Thiết lập Za-Rust** (`Settings`), cùng cỡ 42×42 bo 11px.
 
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
-use gpui::AnimationExt as _;
 use crate::ui::zoom::px;
 use gpui::{
     AnyElement, App, AsyncApp, BoxShadow, ElementId, Entity, FontWeight, Hsla, MouseButton,
@@ -219,9 +218,6 @@ pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App)
         unseen_notifs,
         trash_count,
         settings_open,
-        has_update_notice,
-        update_ready,
-        update_version,
         cloud_active,
     ) = {
         let s = store.read(cx);
@@ -236,12 +232,6 @@ pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App)
             .iter()
             .filter(|item| item.trashed)
             .count() as i64;
-        let has_update_notice = s.update_state.has_update_notice();
-        let update_ready = matches!(
-            s.update_state.phase,
-            crate::system::updater::UpdatePhase::ReadyToRestart { .. }
-        );
-        let update_version = s.update_state.available_version().map(str::to_string);
         let cloud_active = s.rail_tab == 0
             && chat_actions::resolve_cloud_id(s)
                 .is_some_and(|c| s.active.as_deref() == Some(c.as_str()));
@@ -256,9 +246,6 @@ pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App)
             s.unread_notifications_count() as i64,
             trash_count,
             s.settings_open,
-            has_update_notice,
-            update_ready,
-            update_version,
             cloud_active,
         )
     };
@@ -486,20 +473,8 @@ pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App)
         },
     );
 
-    // Dưới cùng: nút Thiết lập Zalux (42×42 bo 11px)
-    // Khi có phiên bản mới: chấm accent 9px góc trên-phải với quầng sáng nhấp nháy lan tỏa
-    // để nổi bật từ xa; hover hiện tooltip phiên bản mới, bấm vào nhảy thẳng tab Hệ thống.
     let st_settings = store.clone();
-    let settings_tooltip: SharedString = match update_version.as_deref() {
-        Some(ver) if has_update_notice => {
-            if lang.is_en() {
-                format!("Settings · Update v{ver} available").into()
-            } else {
-                format!("Thiết lập · Có bản cập nhật v{ver}").into()
-            }
-        }
-        _ => t(lang, "Thiết lập", "Settings").into(),
-    };
+    let settings_tooltip: SharedString = t(lang, "Thiết lập", "Settings").into();
     let light_ink_rgb = pal.rail_ink_rgb;
     let (set_bg, set_border, set_icon_color, set_hover_bg) = if settings_open {
         (
@@ -548,7 +523,7 @@ pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App)
             },
         )
     };
-    let mut btn_settings = div()
+    let btn_settings = div()
         .id("rail-btn-settings")
         .relative()
         .size(px(42.0))
@@ -567,60 +542,12 @@ pub fn render_rail(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App)
             cx.stop_propagation();
             st_settings.update(cx, |s, cx| {
                 s.close_popovers();
-                if s.update_state.has_update_notice() {
-                    s.settings_target_tab = Some(4);
-                } else {
-                    s.settings_target_tab = None;
-                }
+                s.settings_target_tab = None;
                 s.settings_open = true;
                 cx.notify();
             });
         })
         .child(icon(IconKind::Settings, 19.0, set_icon_color));
-
-    if has_update_notice {
-        let dot_color = if update_ready {
-            pal.green
-        } else if pal.is_dark {
-            pal.accent
-        } else {
-            hex(0x34d399)
-        };
-        btn_settings = btn_settings.child(
-            div()
-                .absolute()
-                .top(px(5.0))
-                .right(px(5.0))
-                .size(px(9.0))
-                .child(
-                    div()
-                        .absolute()
-                        .rounded_full()
-                        .bg(dot_color)
-                        .with_animation(
-                            ("rail-update-halo", 0u64),
-                            gpui::Animation::new(Duration::from_millis(1500)).repeat(),
-                            |el, d| {
-                                let grow = d * 11.0;
-                                el.w(px(9.0 + grow))
-                                    .h(px(9.0 + grow))
-                                    .left(px(-grow / 2.0))
-                                    .top(px(-grow / 2.0))
-                                    .opacity((1.0 - d) * 0.55)
-                            },
-                        ),
-                )
-                .child(
-                    div()
-                        .relative()
-                        .size(px(9.0))
-                        .rounded_full()
-                        .bg(dot_color)
-                        .border_2()
-                        .border_color(pal.rail),
-                ),
-        );
-    }
 
     let _ = rail_tab_label(current_tab, lang);
 

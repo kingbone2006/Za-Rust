@@ -1815,7 +1815,6 @@ fn main() {
             });
         })
         .detach();
-        app::updater_actions::start_background_update_check(store.clone(), cx);
         ui::app_lock::start(store.clone(), cx);
 
         // Mặc định đóng cửa sổ (nút X) thu gọn xuống khay hệ thống khi `minimize_to_tray` bật và

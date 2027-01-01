@@ -366,8 +366,6 @@ pub struct ShellSettings {
     pub start_minimized: bool,
     /// Tự khởi động Zalux cùng phiên đăng nhập Linux (XDG autostart).
     pub autostart: bool,
-    /// Tự động kiểm tra bản cập nhật mới từ GitHub Releases ở nền.
-    pub auto_check_updates: bool,
     /// Giới hạn render về 60Hz (`false` = mở khoá Full Hz theo màn hình).
     pub cap_60fps: bool,
     /// Phát âm thanh cho notification mới.
@@ -478,7 +476,6 @@ impl Default for ShellSettings {
             minimize_to_tray: true,
             start_minimized: false,
             autostart: false,
-            auto_check_updates: true,
             cap_60fps: false,
             sound: true,
             noti_sound: String::new(),
@@ -554,7 +551,6 @@ impl ShellSettings {
                 | "minimize_to_tray"
                 | "start_minimized"
                 | "autostart"
-                | "auto_check_updates"
                 | "cap_60fps"
                 | "sound"
                 | "hide_typing"
@@ -581,7 +577,6 @@ impl ShellSettings {
                         "minimize_to_tray" => out.minimize_to_tray = b,
                         "start_minimized" => out.start_minimized = b,
                         "autostart" => out.autostart = b,
-                        "auto_check_updates" => out.auto_check_updates = b,
                         "cap_60fps" => out.cap_60fps = b,
                         "sound" => out.sound = b,
                         "hide_typing" => out.hide_typing = b,
@@ -1616,7 +1611,6 @@ mod tests {
             minimize_to_tray: true,
             start_minimized: true,
             autostart: true,
-            auto_check_updates: false,
             cap_60fps: true,
             sound: false,
             noti_sound: "noti-pop.mp3".into(),

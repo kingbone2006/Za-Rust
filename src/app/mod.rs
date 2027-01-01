@@ -15,7 +15,6 @@ pub mod screenshot_raster;
 pub mod social_actions;
 pub mod store;
 pub mod types;
-pub mod updater_actions;
 pub mod video_player;
 pub mod wallpaper;
 
