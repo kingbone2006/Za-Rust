@@ -33,6 +33,7 @@ pub mod settings;
 pub mod screenshot_editor;
 pub mod sidebar;
 pub mod sidebar_edge;
+pub(crate) mod smoke;
 pub mod contact_manager;
 pub mod storage_modal;
 pub mod theme;

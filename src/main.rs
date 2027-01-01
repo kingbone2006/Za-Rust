@@ -113,7 +113,7 @@ fn open_main_window(
             }
         }
     }
-    let window_bounds = if maximized && !selftest::is_headless_self_test() {
+    let window_bounds = if maximized {
         WindowBounds::Maximized(bounds)
     } else {
         WindowBounds::Windowed(bounds)
@@ -130,8 +130,8 @@ fn open_main_window(
             title: Some(initial_title.into()),
             ..Default::default()
         }),
-        focus: !selftest::is_headless_self_test(),
-        show: !selftest::is_headless_self_test(),
+        focus: true,
+        show: true,
         is_resizable: true,
         is_minimizable: true,
         app_id: Some("za-rust".to_string()),
@@ -141,9 +141,7 @@ fn open_main_window(
         ..Default::default()
     };
 
-    let want_maximized = maximized && !selftest::is_headless_self_test();
     let main_opened_at = std::time::Instant::now();
-    let main_expect_max = want_maximized;
     let store_win = store.clone();
     let open_task = cx.open_window(opts, move |window, cx| {
         let scale = window.scale_factor().round().max(1.0) as i32;
@@ -164,7 +162,7 @@ fn open_main_window(
             if store_close.read(cx).logged_in
                 && (geom.2 || (geom.0 >= 500.0 && geom.1 >= 560.0))
                 && !ui::should_skip_geom_save_during_restore(
-                    main_expect_max,
+                    maximized,
                     geom.2,
                     main_opened_at.elapsed(),
                 )
@@ -192,7 +190,7 @@ fn open_main_window(
                     });
                 }
             });
-            if want_maximized {
+            if maximized {
                 cx.background_executor()
                     .timer(std::time::Duration::from_millis(80))
                     .await;
@@ -811,7 +809,6 @@ fn lavapipe_icd(dirs: &[&str]) -> Option<std::path::PathBuf> {
 fn configure_vulkan_icd() {
     if std::env::var_os("VK_DRIVER_FILES").is_some()
         || std::env::var_os("VK_ICD_FILENAMES").is_some()
-        || selftest::is_headless_self_test()
     {
         return;
     }
@@ -905,9 +902,7 @@ fn configure_safe_stdio_log() {
         let _ = signal(SIGPIPE, SIG_IGN);
     }
 
-    if std::env::var("ZALUX_STDERR").ok().as_deref() == Some("1")
-        || selftest::is_headless_self_test()
-    {
+    if std::env::var("ZALUX_STDERR").ok().as_deref() == Some("1") {
         return;
     }
 
@@ -953,9 +948,7 @@ fn configure_safe_stdio_log() {
 fn configure_safe_stdio_log_windows() {
     use std::os::windows::io::AsRawHandle;
 
-    if std::env::var("ZALUX_STDERR").ok().as_deref() == Some("1")
-        || selftest::is_headless_self_test()
-    {
+    if std::env::var("ZALUX_STDERR").ok().as_deref() == Some("1") {
         return;
     }
 
@@ -986,6 +979,14 @@ fn configure_safe_stdio_log_windows() {
 fn main() {
     // Cấu hình mimalloc (tắt THP dự phòng + purge_delay 50ms) trước mọi runtime/thread.
     app::media_cache::configure_allocator_options();
+    // Run before any profile, keyring, tray, or live API initialization.
+    if selftest::is_cli_self_test() {
+        if let Err(err) = ui::smoke::run() {
+            eprintln!("Za-Rust self-test failed: {err:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // Khởi tạo hồ sơ cô lập (`--profile <id>`, tối đa 3 hồ sơ) NGAY TỪ ĐẦU trước khi mở log,
     // single-instance, OS Keyring hay SQLCipher DB để đảm bảo cô lập tuyệt đối 100%.
     if let Err(err) = system::profiles::init_from_cli_args() {
@@ -1028,8 +1029,7 @@ fn main() {
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,zbus=warn,ksni=warn,tract_core=warn,tract_onnx=warn,tract_hir=warn"));
     #[cfg(target_os = "windows")]
     {
-        let use_file = std::env::var("ZALUX_STDERR").ok().as_deref() != Some("1")
-            && !selftest::is_headless_self_test();
+        let use_file = std::env::var("ZALUX_STDERR").ok().as_deref() != Some("1");
         let file_writer = if use_file {
             zalo_app::default_data_dir().ok().and_then(|dir| {
                 let _ = std::fs::create_dir_all(&dir);
@@ -1970,8 +1970,7 @@ fn main() {
             .detach();
         }
 
-        let start_minimized_setting = store.read(cx).shell_settings.start_minimized
-            && !selftest::is_headless_self_test();
+        let start_minimized_setting = store.read(cx).shell_settings.start_minimized;
         // Chỉ ẩn xuống khay khi tự khởi động cùng hệ thống (`--autostart`) hoặc
         // có cờ tường minh `--minimized`; mở thủ công luôn hiện cửa sổ đầy đủ (#238).
         let has_cli_invite = pending_invite_link.is_some();

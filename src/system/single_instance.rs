@@ -240,9 +240,7 @@ pub fn acquire_or_activate() -> Option<InstanceGuard> {
 /// tệp `pending-link.txt` + event SHOW) thay vì chỉ kích hoạt cửa sổ.
 pub fn acquire_or_activate_with_link(link: Option<&str>) -> Option<InstanceGuard> {
     let profile_id = active_profile_id();
-    if std::env::var("ZALUX_ALLOW_MULTI_INSTANCE").ok().as_deref() == Some("1")
-        || crate::selftest::is_headless_self_test()
-    {
+    if std::env::var("ZALUX_ALLOW_MULTI_INSTANCE").ok().as_deref() == Some("1") {
         return Some(InstanceGuard {
             #[cfg(unix)]
             socket_path: None,

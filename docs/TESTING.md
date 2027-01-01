@@ -1,5 +1,18 @@
 # Kiểm thử Za-Rust trên Windows x64
 
+## Kiểm tra ngoại tuyến
+
+Trong thư mục đã giải nén, chạy đoạn PowerShell sau để kiểm tra biểu tượng, tài nguyên SVG và các khung tải, hết hạn, thử lại cùng nhãn thu hồi ở giao diện sáng và tối.
+
+```powershell
+$test = Start-Process -FilePath '.\Za-Rust.exe' -ArgumentList '--self-test', '--headless' -WindowStyle Hidden -PassThru -Wait
+if ($test.ExitCode -ne 0) { throw "Kiểm tra GPUI thất bại, mã $($test.ExitCode)" }
+```
+
+Lệnh này dựng một khung hình trong cửa sổ ẩn rồi tự thoát, không đọc hồ sơ hay tạo mã QR. Máy vẫn cần môi trường đồ hoạ. Cửa sổ ẩn không chạy hoạt ảnh, vì vậy cần quan sát chuyển động trong cửa sổ đang hoạt động.
+
+## Kiểm tra tương tác
+
 Dùng tài khoản và nội dung thử nghiệm của bạn. Chỉ chụp ảnh minh hoạ sau khi che tên, số điện thoại, nội dung riêng tư và mã QR đăng nhập. Bảng dưới đây là tiêu chí chấp nhận cho bản thử nghiệm.
 
 | Trường hợp | Kết quả mong đợi |

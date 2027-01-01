@@ -3367,6 +3367,18 @@ fn render_bubble_body(
 // Tin thu hồi (`chat.undo` / `recall`)
 // ---------------------------------------------------------------------------
 
+pub(super) fn recall_label(pal: Palette, lang: Lang, font_px: f32) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(5.0))
+        .text_size(px((font_px - 1.5).clamp(11.5, 14.0)))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(pal.danger)
+        .child(icon(IconKind::Refresh, 13.0, pal.danger))
+        .child(t(lang, "Đã thu hồi", "Recalled"))
+}
+
 fn render_recalled_bubble(
     store: &Entity<AppStore>,
     msg: &api::Message,
@@ -3380,15 +3392,7 @@ fn render_recalled_bubble(
     cx: &mut App,
 ) -> AnyElement {
     let original = saved_original(msg);
-    let notice = div()
-        .flex()
-        .items_center()
-        .gap(px(5.0))
-        .text_size(px((font_px - 1.5).clamp(11.5, 14.0)))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(pal.danger)
-        .child(icon(IconKind::Refresh, 13.0, pal.danger))
-        .child(t(lang, "Đã thu hồi", "Recalled"));
+    let notice = recall_label(pal, lang, font_px);
     let mut wrap = div().flex().flex_col().gap(px(5.0)).max_w(px(max_inner_w));
     if let Some(att) = original.attachment.as_ref() {
         wrap = wrap.child(render_media_bubble(

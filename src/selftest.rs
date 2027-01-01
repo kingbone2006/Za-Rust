@@ -5,19 +5,13 @@ use std::time::Duration;
 
 use crate::api;
 
+/// The GPUI smoke test is always offline and hidden, including with the
+/// historical `--self-test --headless` invocation.
 pub fn is_cli_self_test() -> bool {
     std::env::var("ZALUX_SELF_TEST")
         .map(|v| matches!(v.trim(), "1" | "true" | "yes"))
         .unwrap_or(false)
         || std::env::args().any(|a| a == "--self-test")
-}
-
-pub fn is_headless_self_test() -> bool {
-    is_cli_self_test()
-        && (std::env::var("ZALUX_HEADLESS")
-            .map(|v| matches!(v.trim(), "1" | "true" | "yes"))
-            .unwrap_or(false)
-            || std::env::args().any(|a| a == "--headless"))
 }
 
 /// Phát hiện chế độ kiểm tra API headless:
