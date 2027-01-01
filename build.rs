@@ -3,8 +3,24 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/Za-Rust.ico");
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+        let version = env!("CARGO_PKG_VERSION");
+        let flags = if env!("CARGO_PKG_VERSION_PRE").is_empty() {
+            0
+        } else {
+            2
+        };
+        let header = format!(
+            "#define ZA_VERSION {},{},{},0\n#define ZA_VERSION_STR \"{}\"\n#define ZA_FILE_FLAGS {}\n",
+            env!("CARGO_PKG_VERSION_MAJOR"),
+            env!("CARGO_PKG_VERSION_MINOR"),
+            env!("CARGO_PKG_VERSION_PATCH"),
+            version,
+            flags,
+        );
+        std::fs::write(out_dir.join("za-version.h"), header).unwrap();
         embed_resource::compile("packaging/windows/za-rust.rc", embed_resource::NONE)
-            .manifest_optional()
+            .manifest_required()
             .unwrap();
     }
 

@@ -4337,7 +4337,7 @@ impl AppCore {
             &json!({
                 "time": now_s,
                 "imei": parts.imei,
-                "computer_name": "Za-Rust Linux",
+                "computer_name": "Za-Rust",
                 "language": "vi",
             }),
             Some(&parts.cookies),

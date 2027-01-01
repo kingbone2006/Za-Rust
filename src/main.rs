@@ -1,4 +1,4 @@
-//! Zalux Rush — Native 120Hz GPU-accelerated Zalo desktop client (GPUI + zalo-core/zalo-app).
+//! Za-Rust — Native Zalo desktop client (GPUI + zalo-core/zalo-app).
 #![cfg_attr(
     all(target_os = "windows", not(debug_assertions)),
     windows_subsystem = "windows"

@@ -442,7 +442,7 @@ fn show(req: &NotificationRequest) {
     let _ = fdo::show(&notice, fdo::Target::Thread(req.thread_id.clone()));
 }
 
-/// AppUserModelID cố định của Zalux trên Windows (dùng chung cho HKCU registry,
+/// AppUserModelID cố định của Za-Rust trên Windows (dùng chung cho HKCU registry,
 /// shortcut Start Menu Inno Setup và Windows Toast notifications).
 #[cfg(target_os = "windows")]
 pub const WINDOWS_AUMID: &str = "ZaRust.Desktop.1";
@@ -547,7 +547,7 @@ fn show(req: &NotificationRequest) {
 }
 
 #[cfg(any(target_os = "macos", test))]
-const NOTIFICATION_ID_PREFIX: &str = "zalux:";
+const NOTIFICATION_ID_PREFIX: &str = "za-rust:";
 #[cfg(any(target_os = "macos", test))]
 const NOTIFICATION_ID_SEPARATOR: char = ':';
 
@@ -559,12 +559,12 @@ fn notification_identifier(thread_id: &str, dbus_id: u32) -> String {
 #[cfg(any(target_os = "macos", test))]
 fn thread_id_from_identifier(identifier: &str) -> Option<&str> {
     let rest = identifier.strip_prefix(NOTIFICATION_ID_PREFIX)?;
-    // MED-11: bắt đúng cả `zalux:call:a:b` (rsplit cũ suy ra thread_id "call:a").
+    // MED-11: bắt đúng cả `za-rust:call:a:b` (rsplit cũ suy ra thread_id "call:a").
     if rest.starts_with("call:") {
         return None;
     }
     let (thread_id, _) = rest.rsplit_once(NOTIFICATION_ID_SEPARATOR)?;
-    // Identifier cuộc gọi đến (`zalux:call:{call_id}`) không chứa thread_id:
+    // Identifier cuộc gọi đến (`za-rust:call:{call_id}`) không chứa thread_id:
     // bấm vào banner cuộc gọi không mở hội thoại nào.
     if thread_id.is_empty() || thread_id == "call" {
         return None;
@@ -874,7 +874,7 @@ fn show_macos_un(title: &str, body: &str, identifier: &str, with_sound: bool, im
     center.addNotificationRequest_withCompletionHandler(&request, None);
     // MED-11: ghi nhận hội thoại này đã có thông báo macOS đang chờ, để
     // `dismiss_read_threads` chỉ phát XPC khi thật sự có gì để đóng.
-    // Identifier cuộc gọi (`zalux:call:...`) không mang thread_id nên tự loại.
+    // Identifier cuộc gọi (`za-rust:call:...`) không mang thread_id nên tự loại.
     if let Some(tid) = thread_id_from_identifier(identifier) {
         if let Ok(mut posted) = posted_threads().lock() {
             posted.insert(tid.to_string());
@@ -979,7 +979,7 @@ pub fn notify_incoming_call(call_id: String, caller: String, video: bool, is_gro
         // macOS: đi qua UNUserNotificationCenter như thông báo tin nhắn. Đường cũ dùng
         // notify-rust (legacy) bị usernoted từ chối và gây cảnh báo trộn modern/legacy
         // client, nên cuộc gọi đến cũng không hiện được (#99).
-        let identifier = format!("zalux:call:{call_id}");
+        let identifier = format!("{NOTIFICATION_ID_PREFIX}call:{call_id}");
         if let Ok(mut g) = LAST_INCOMING_CALL_NOTIF_ID.lock() {
             *g = Some(identifier.clone());
         }
@@ -1440,7 +1440,7 @@ mod notification_identifier_tests {
                 assert!(super::belongs_to_read_thread(&key, &threads));
             }
         }
-        for id in ["zalux:g10:1", "zalux:call:1", "other:g1:1", "zalux:g1"] {
+        for id in ["za-rust:g10:1", "za-rust:call:1", "other:g1:1", "za-rust:g1"] {
             assert!(!super::belongs_to_read_thread(id, &threads));
         }
     }
@@ -1460,11 +1460,11 @@ mod notification_identifier_tests {
     #[test]
     fn foreign_or_malformed_identifiers_are_ignored() {
         assert_eq!(thread_id_from_identifier("other:123:4"), None);
-        assert_eq!(thread_id_from_identifier("zalux:"), None);
-        assert_eq!(thread_id_from_identifier("zalux::5"), None);
+        assert_eq!(thread_id_from_identifier("za-rust:"), None);
+        assert_eq!(thread_id_from_identifier("za-rust::5"), None);
         // Identifier cuộc gọi đến không được hiểu thành thread_id "call".
-        assert_eq!(thread_id_from_identifier("zalux:call:123"), None);
-        // MED-11: cả dạng `zalux:call:a:b` (call-id chứa dấu `:`) cũng là của cuộc gọi.
-        assert_eq!(thread_id_from_identifier("zalux:call:a:b"), None);
+        assert_eq!(thread_id_from_identifier("za-rust:call:123"), None);
+        // MED-11: cả dạng `za-rust:call:a:b` (call-id chứa dấu `:`) cũng là của cuộc gọi.
+        assert_eq!(thread_id_from_identifier("za-rust:call:a:b"), None);
     }
 }
