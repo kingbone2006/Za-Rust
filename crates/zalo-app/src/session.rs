@@ -82,11 +82,6 @@ pub fn session_path(data_dir: &Path) -> PathBuf {
     data_dir.join(SESSION_FILE)
 }
 
-#[cfg(not(test))]
-fn keyring_entry() -> Result<keyring::Entry, keyring::Error> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
-}
-
 /// Đọc secret bản cũ (`user="session"`) từ keyring để migrate mượt sang `master_key_v1`.
 /// Chỉ áp dụng cho hồ sơ `"default"` — hồ sơ phụ tuyệt đối không đọc khoá cũ của hồ sơ mặc định.
 fn load_legacy_secret() -> Option<String> {
@@ -99,7 +94,7 @@ fn load_legacy_secret() -> Option<String> {
         if !crate::profile::is_default_profile() {
             return None;
         }
-        let entry = keyring_entry().ok()?;
+        let entry = crate::vault::keyring_entry(KEYRING_SERVICE, KEYRING_USER).ok()?;
         match entry.get_password() {
             Ok(s) if !s.is_empty() => Some(s),
             _ => None,
@@ -113,7 +108,7 @@ fn clear_legacy_secret() {
         if !crate::profile::is_default_profile() {
             return;
         }
-        if let Ok(e) = keyring_entry() {
+        if let Ok(e) = crate::vault::keyring_entry(KEYRING_SERVICE, KEYRING_USER) {
             let _ = e.delete_credential();
         }
     }

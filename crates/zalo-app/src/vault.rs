@@ -20,6 +20,8 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine as _;
 use hkdf::Hkdf;
+#[cfg(all(target_os = "linux", not(test)))]
+use keyring_core as keyring;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
@@ -50,6 +52,23 @@ pub fn master_key_user_for_profile(profile_id: &str) -> String {
     }
 }
 
+/// Keep the same service and username for existing profiles and legacy sessions.
+/// On Linux the dedicated synchronous store always encrypts its D-Bus traffic.
+/// Look up by service and username so entries with or without a legacy target
+/// can be read. An ambiguous lookup is an error, never a reason to replace a key.
+#[cfg(not(test))]
+pub(crate) fn keyring_entry(service: &str, user: &str) -> Result<keyring::Entry, keyring::Error> {
+    #[cfg(target_os = "linux")]
+    {
+        use keyring_core::api::CredentialStoreApi;
+        dbus_secret_service_keyring_store::Store::new()?.build(service, user, None)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        keyring::Entry::new(service, user)
+    }
+}
+
 /// Xoá `master_key` trong OS Keyring của một hồ sơ phụ khi người dùng xoá hồ sơ đó.
 pub fn delete_profile_master_key(profile_id: &str) {
     let clean = profile_id.trim();
@@ -60,7 +79,7 @@ pub fn delete_profile_master_key(profile_id: &str) {
     {
         let service = keyring_service_for_profile(clean);
         let user = master_key_user_for_profile(clean);
-        if let Ok(entry) = keyring::Entry::new(&service, &user) {
+        if let Ok(entry) = keyring_entry(&service, &user) {
             let _ = entry.delete_credential();
         }
     }
@@ -218,7 +237,7 @@ pub fn try_load_or_create_master_key() -> Result<[u8; 32], String> {
         let profile_id = crate::profile::active_profile_id();
         let service = keyring_service_for_profile(profile_id);
         let user = master_key_user_for_profile(profile_id);
-        let entry = keyring::Entry::new(&service, &user).map_err(|e| e.to_string())?;
+        let entry = keyring_entry(&service, &user).map_err(|e| e.to_string())?;
         let key = load_or_create_master_key_with(
             || match entry.get_password() {
                 Ok(hex) => Ok(Some(hex)),
