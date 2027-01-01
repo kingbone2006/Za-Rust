@@ -2569,12 +2569,12 @@ impl AppCore {
             .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
             .collect();
         let fname = if clean_name.is_empty() {
-            format!("zalux-cloud-{}.jpg", now_millis())
+            format!("za-rust-cloud-{}.jpg", now_millis())
         } else {
             // Giữ tên gốc — "My Documents" hiển thị đúng tên file người dùng gửi.
             clean_name
         };
-        let tmp_dir = crate::media::create_private_temp_dir("zalux-cloud-upload")?;
+        let tmp_dir = crate::media::create_private_temp_dir("za-rust-cloud-upload")?;
         let saved = match self.save_original_to_dir(url, &fname, &tmp_dir).await {
             Ok(p) => p,
             Err(e) => {
@@ -5920,7 +5920,7 @@ impl AppCore {
             enc_q
         );
 
-        let boundary = format!("----ZaluxAvatar{}", client_id);
+        let boundary = format!("----ZaRustAvatar{}", client_id);
         let mut body = Vec::with_capacity(jpeg.len() + 256);
         body.extend_from_slice(
             format!(
@@ -6018,7 +6018,7 @@ impl AppCore {
             enc_q
         );
 
-        let boundary = format!("----ZaluxGroupAvatar{}", ts);
+        let boundary = format!("----ZaRustGroupAvatar{}", ts);
         let mut body = Vec::with_capacity(jpeg_bytes.len() + 256);
         body.extend_from_slice(
             format!(

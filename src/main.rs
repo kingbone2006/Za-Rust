@@ -1107,7 +1107,7 @@ fn main() {
     let reopen_store: Rc<RefCell<Option<Entity<app::AppStore>>>> = Rc::new(RefCell::new(None));
     let application = gpui_platform::application()
         .with_quit_mode(QuitMode::Explicit)
-        .with_assets(ui::icons::ZaluxAssets);
+        .with_assets(ui::icons::ZaRustAssets);
     #[cfg(target_os = "macos")]
     {
         let reopen_store = reopen_store.clone();

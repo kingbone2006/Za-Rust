@@ -136,7 +136,7 @@ fn next_temp_seq() -> u64 {
 
 fn unique_temp_png(prefix: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "zalux-{prefix}-{}-{}.png",
+        "za-rust-{prefix}-{}-{}.png",
         std::process::id(),
         next_temp_seq()
     ))

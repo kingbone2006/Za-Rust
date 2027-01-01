@@ -3267,7 +3267,7 @@ pub(crate) fn normalize_image_for_upload(path: &Path, tmp_dir: &Path) -> PathBuf
         .file_stem()
         .and_then(|s| s.to_str())
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or("zalux-cloud");
+        .unwrap_or("za-rust-cloud");
     let has_alpha = img.color().has_alpha();
     if has_alpha {
         let out = tmp_dir.join(format!("{stem}-upload.png"));

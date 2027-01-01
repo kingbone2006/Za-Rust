@@ -7036,7 +7036,7 @@ pub struct RecentSticker {
     pub kind: i64,
 }
 
-/// File `zalux-packs.json` v2: bộ đã lưu + sticker gần đây.
+/// File `za-rust-packs.json` v2: bộ đã lưu + sticker gần đây.
 /// Bản cũ là mảng `Vec<StickerPack>` — `packs_file_from_json` đọc được cả hai.
 #[derive(Clone, PartialEq, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct PacksFile {
@@ -7046,7 +7046,7 @@ pub struct PacksFile {
     pub recent: Vec<RecentSticker>,
 }
 
-/// Parse nội dung `zalux-packs.json`: chấp nhận mảng cũ (chỉ packs) hoặc
+/// Parse nội dung `za-rust-packs.json`: chấp nhận mảng cũ (chỉ packs) hoặc
 /// object v2 (`{packs, recent}`). Trả `None` khi file rỗng/hỏng hoàn toàn.
 pub fn packs_file_from_json(txt: &str) -> Option<PacksFile> {
     let v = serde_json::from_str::<Value>(txt).ok()?;
@@ -7084,11 +7084,11 @@ fn valid_packs(packs: Vec<StickerPack>) -> Vec<StickerPack> {
 fn packs_file() -> Option<std::path::PathBuf> {
     if let Some(st) = SHARED.get() {
         let dir = st.core.account_data_dir();
-        return Some(dir.join("zalux-packs.json"));
+        return Some(dir.join("za-rust-packs.json"));
     }
     zalo_app::default_data_dir()
         .ok()
-        .map(|d| d.join("zalux-packs.json"))
+        .map(|d| d.join("za-rust-packs.json"))
 }
 
 fn read_packs_file() -> PacksFile {

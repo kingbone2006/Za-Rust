@@ -409,7 +409,7 @@ static VOICE_WAV_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 pub fn transcode_audio_to_temp_wav(file: &Path) -> Result<PathBuf, String> {
     let seq = VOICE_WAV_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = std::env::temp_dir().join(format!(
-        "zalux-voice-{}-{seq}.wav",
+        "za-rust-voice-{}-{seq}.wav",
         std::process::id()
     ));
     let mut cmd = std::process::Command::new(crate::app::video_player::resolve_media_bin("ffmpeg"));

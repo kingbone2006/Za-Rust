@@ -2,7 +2,7 @@
 name = "zalo-media"
 version = "0.1.0"
 edition = "2021"
-description = "Audio/video codecs for Zalo Lite (Opus, H264, devices)"
+description = "Audio/video codecs for Za-Rust (Opus, H264, devices)"
 license = "GPL-3.0-only"
 
 [dependencies]

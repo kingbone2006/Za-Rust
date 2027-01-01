@@ -250,7 +250,7 @@ pub fn save_screenshot_png(store: Entity<AppStore>, rgba: image::RgbaImage, cx: 
     cx.spawn(async move |cx: &mut AsyncApp| {
         let dialog = rfd::AsyncFileDialog::new()
             .add_filter("PNG", &["png"])
-            .set_file_name(format!("zalux-screenshot-{ts}.png"));
+            .set_file_name(format!("za-rust-screenshot-{ts}.png"));
         let Some(file) = dialog.save_file().await else {
             return;
         };

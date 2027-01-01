@@ -14,7 +14,7 @@ version = "1.6.1"
 edition = "2021"
 description = "Za-Rust - native desktop client for Zalo"
 license = "GPL-3.0-only"
-authors = ["Zalux Contributors"]
+authors = ["Za-Rust Contributors", "Zalux Contributors"]
 repository = "https://github.com/kingbone2006/Za-Rust"
 
 [dependencies]

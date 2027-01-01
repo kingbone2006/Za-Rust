@@ -144,7 +144,7 @@ fn uid_tag() -> String {
 /// thay fallback `/tmp/za-rust` dùng chung trước đây.
 #[cfg(unix)]
 fn private_ipc_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("zalux-{}", uid_tag()));
+    let dir = std::env::temp_dir().join(format!("za-rust-{}", uid_tag()));
     use std::os::unix::fs::DirBuilderExt as _;
     let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir);
     dir

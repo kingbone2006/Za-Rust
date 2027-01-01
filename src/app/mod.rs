@@ -445,9 +445,9 @@ fn write_paste_file_with_ext(bytes: &[u8], ext: &str) -> Option<std::path::PathB
     let ts = crate::system::unix_ms();
     for n in 0..16u32 {
         let name = if n == 0 {
-            format!("zalux-paste-{ts}.{ext}")
+            format!("za-rust-paste-{ts}.{ext}")
         } else {
-            format!("zalux-paste-{ts}-{n}.{ext}")
+            format!("za-rust-paste-{ts}-{n}.{ext}")
         };
         let path = dir.join(name);
         let mut opts = std::fs::OpenOptions::new();
