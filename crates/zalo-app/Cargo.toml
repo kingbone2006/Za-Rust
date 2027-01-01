@@ -25,7 +25,7 @@ flate2 = "1"
 libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 fast_image_resize = "6"
-jxl-oxide = "0.11"
+jxl-oxide = "0.12.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rusqlite = { version = "0.32", features = ["bundled-sqlcipher"] }

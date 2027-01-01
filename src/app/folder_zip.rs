@@ -535,9 +535,7 @@ mod tests {
         assert_eq!(out.image_count, 1);
 
         let mut ar = zip::ZipArchive::new(File::open(&out.zip_path).unwrap()).unwrap();
-        let names: Vec<String> = (0..ar.len())
-            .map(|i| ar.by_index(i).unwrap().name().to_string())
-            .collect();
+        let names: Vec<_> = ar.file_names().collect::<Result<_, _>>().unwrap();
         for expect in [
             "Báo cáo/",
             "Báo cáo/a.txt",
@@ -638,8 +636,8 @@ mod tests {
         std::os::unix::fs::symlink(base.join("secret.txt"), src.join("link.txt")).unwrap();
         let out = zip_folder(&src, &base.join("out")).unwrap();
         let ar = zip::ZipArchive::new(File::open(&out.zip_path).unwrap()).unwrap();
-        let names: Vec<&str> = ar.file_names().collect();
-        assert!(names.contains(&"d/real.txt"));
+        let names: Vec<_> = ar.file_names().collect::<Result<_, _>>().unwrap();
+        assert!(names.iter().any(|name| name == "d/real.txt"));
         assert!(!names.iter().any(|n| n.contains("link.txt")));
         let _ = fs::remove_dir_all(&base);
     }

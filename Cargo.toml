@@ -45,7 +45,7 @@ smallvec = "1"
 anyhow = "1"
 cpal = "0.18"
 qrcodegen = "1.8"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 ab_glyph = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
